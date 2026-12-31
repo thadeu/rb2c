@@ -25,5 +25,5 @@ unless File.directory?('/usr/share/zoneinfo')
   trace.enable if File.directory?(zones)
 end
 
-native = "#{__dir__}/native/rb2c_app.so"
-require native if File.file?(native)
+native = Dir["#{__dir__}/native/rb2c_app.{so,bundle}"].first
+require native if native

@@ -9,7 +9,7 @@
 # rb2c
 
 rb2c finds the methods of your Ruby code that calculate, and compiles them to C. You write no types, and you change no code. The rest stays in
-Ruby. Then it puts all of it in **one file for Linux**, that runs on a machine without Ruby.
+Ruby. Then it puts all of it in **one file**, for Linux or for a Mac, that runs on a machine without Ruby.
 
 ```bash
 rb2c build && ./shop         # in the folder `shop`
@@ -24,6 +24,7 @@ rb2c build && ./shop         # in the folder `shop`
 - [Quick start](#quick-start)
   - [A script](#a-script)
   - [A Rails app](#a-rails-app)
+  - [For another machine](#for-another-machine)
   - [Production, with Docker](#production-with-docker)
 - [Is it for you?](#is-it-for-you)
 - [How fast?](#how-fast)
@@ -64,7 +65,7 @@ brew install thadeu/tap/rb2c
 | You have | You need |
 |---|---|
 | Linux | Ruby 4.0 or newer, and gcc when some methods go to C |
-| A Mac | Docker, because the files are for Linux |
+| A Mac | Ruby 4.0 or newer, and `xcode-select --install`. Docker only to build for Linux |
 
 More in [Install](docs/install.md).
 
@@ -93,7 +94,7 @@ The methods that calculate are in C, and what the script requires is inside: oth
 ```bash
 cd shop
 
-rb2c audit --fix          # writes .rb2cignore: secrets and tests stay out
+rb2c test                 # your tests, with the methods in C
 rb2c build                # makes the file `shop`: Ruby, the gems, the libraries and the app
 
 ./shop rails db:prepare
@@ -102,6 +103,16 @@ rb2c build                # makes the file `shop`: Ruby, the gems, the libraries
 
 It is your CRuby with your gems, so views, credentials, jobs, C extensions and YJIT work as before. More in
 [An app with a Gemfile](docs/apps.md#an-app-with-a-gemfile).
+
+### For another machine
+
+The file is for the machine where you build it. For another one, the variables are those of Go, with `RB2C` in the place of `GO`:
+
+```bash
+RB2COS=linux RB2CARCH=amd64 rb2c build -o bin/shop
+```
+
+What there is of Go, and what there is not: [Other machines, and the words of Go](docs/targets.md).
 
 ### Production, with Docker
 
@@ -209,8 +220,10 @@ A `--static` binary has CRuby inside, and no gems. That part is built once, in a
 | Command | What it does |
 |---|---|
 | `rb2c build main.rb` | One file from a script, and what it requires |
-| `rb2c build` | One file from the app of this folder, with the name of the folder. `rb2c build . store` gives another name |
-| `rb2c audit` | Says what is wrong before the build: secrets, folders for developers, a wrong command. `--fix` writes `.rb2cignore` |
+| `rb2c build` | One file from this folder, with its name: a Rails app, `main.rb`, `app.rb`, or the only script. It prints one line, and `-v` prints all |
+| `rb2c test` | Runs your RSpec or Minitest with the methods in C, to see that nothing changes |
+| `rb2c run main.rb` | Builds it, runs it with its arguments, and leaves nothing |
+| `rb2c audit` | Says what is wrong before the build: secrets, folders for developers, a wrong command. `--fix` writes `.rb2cignore`, and the first build of an app does it by itself |
 | `rb2c check` | Shows which methods of this folder go to C, and why the others stay in Ruby. `rb2c check file.rb` looks at one file |
 | `rb2c ext app.rb folder` | Only the C, as an extension for the Ruby that you have. Nothing is packed |
 | `rb2c c file.rb` | Prints the C |
@@ -219,6 +232,9 @@ The most useful options of `build`:
 
 | Option | |
 |---|---|
+| `-o bin/shop` | the name of the file |
+| `--trim` | a smaller file: a new Rails app goes from 35.7 MB to 21.2 MB on a Mac |
+| `--docker` | needs no Ruby on your machine, and makes a file for Linux |
 | `--gem chunky_png` | this gem also goes to C |
 | `--lib libvips.so.42` | a library that a gem opens by itself |
 | `--keep public/uploads` | a folder that the app writes |
@@ -242,7 +258,7 @@ one. More in [How it works](docs/how-it-works.md).
 - Methods that compare secrets stay in Ruby, [when their name says so](docs/limits.md#methods-that-compare-secrets).
 - If someone changes `Integer#+`, the C does not see it.
 - It does not hide your code. Who has the file can read it.
-- Only Linux, on arm64 and x86-64, and only Ruby 4.0 or newer.
+- Only Linux and macOS, on arm64 and x86-64, and only Ruby 4.0 or newer. For a Mac, you have to build on a Mac.
 
 The complete list is in [Limits](docs/limits.md).
 
@@ -251,6 +267,7 @@ The complete list is in [Limits](docs/limits.md).
 | Page | For |
 |---|---|
 | [Install](docs/install.md) | Linux, a Mac, another version, and how to remove it |
+| [Other machines, and the words of Go](docs/targets.md) | `RB2COS`, `RB2CARCH`, and a table from Go to rb2c |
 | [Use with Rails](docs/use-with-rails.md) | Rails in production, with Docker |
 | [One file from a script or an app](docs/apps.md) | What goes in, `.rb2cignore`, `audit`, gems in C |
 | [Limits](docs/limits.md) | What can be C, and what stays in Ruby |
@@ -272,7 +289,7 @@ You need Docker. The repository has to be the current folder, and the app has to
 | `make methods APP=app.rb` | which methods go to C, and why the others do not |
 | `make c APP=app.rb` | prints the C |
 
-On Linux with Ruby 4.0 or newer and gcc, `exe/rb2c` works without Docker, except `build --static`.
+With Ruby 4.0 or newer, `exe/rb2c` works without Docker, except `build --static`. On a Mac, `bundle exec rspec` runs the specs of the Mac.
 
 The methods in C can run in many Ractors at the same time, so they also work inside the `go` of [Ract](https://github.com/thadeu/ract).
 

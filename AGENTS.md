@@ -32,15 +32,18 @@ make bench                      # against Ruby, YJIT, Rust and Go
 make shell                      # inside, for one spec: bundle exec rspec spec/unit_spec.rb
 ```
 
-Everything runs in Docker, because the output is for Linux. A test on macOS does not count.
+`make` runs the specs on Linux, in Docker. On a Mac, `bundle exec rspec` runs them for the Mac, and the CI does
+not: do it before a release. A change of `packer`, `linux`, `mac`, `launcher.c` or
+of the C needs the two.
 
 ## Where things are
 
 - `lib/rb2c/`: `program` (reads), `unit` (picks), `kinds` (types to try), `arguments` (defaults and keywords),
   `compiler` + `numbers` + `branches` + `loops` + `lists` + `strings` (write the C), `builder` (gcc, the extension, and `--static`),
   `packer` (one file of a script or an app), `script` + `requires` (what a script needs), `contents` + `ignore` + `keep` (what goes in),
-  `audit` + `secrets`, `check` + `table` + `words` (which methods go to C, and why not), `cli`.
-- `lib/rb2c/{survey,start,preload}.rb` run in the Ruby of the app, and not in the one of rb2c. A `require` there can take the place of a gem of
+  `linux`, `mac` + `mach_o` (the same methods for each system), `target` + `docker` (another machine), `audit` + `secrets`, `check` + `table` + `words` (which methods go to C, and why not), `cli` + `build` + `options` + `help` + `screen`,
+  `test` + `swap` (the tests of an app with its methods in C).
+- `lib/rb2c/{survey,start,preload,swap}.rb` run in the Ruby of the app, and not in the one of rb2c. A `require` there can take the place of a gem of
   the app.
 - `lib/rb2c/c/`: the C that is the same for every program.
 - `runtime/Dockerfile`: the static CRuby (`runtime`), and the gems for the specs (`dev`).
@@ -50,9 +53,9 @@ Everything runs in Docker, because the output is for Linux. A test on macOS does
 
 - Every loop has the check for signals (`poll`), and every recursion the check of the stack (`GUARD`).
 - Every operation goes into its own variable, in the order of Ruby. gcc removes them.
-- Do not remove a flag of `Builder::FLAGS` without reading why it is there: without `-fno-thread-jumps`, gcc 14.2 gives wrong answers with NaN.
+- Do not remove a flag of `Builder::FLAGS` or `Builder::GCC` without reading why it is there: without `-fno-thread-jumps`, gcc 14.2 gives wrong answers with NaN.
 - Only `hook.c` and `main.c` call methods of Ruby.
-- `launcher.c` is static, and uses only the libc and zlib.
+- `launcher.c` uses only the libc and zlib. It is static on Linux.
 
 ## Style
 

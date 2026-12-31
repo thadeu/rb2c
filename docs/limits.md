@@ -1,7 +1,8 @@
 # Limits
 
-rb2c needs **Ruby 4.0 or newer** to build, and the file has that same Ruby inside. It makes files only for **Linux**, on arm64 or x86-64. On a
-Mac it runs [in Docker](install.md#on-a-mac).
+rb2c needs **Ruby 4.0 or newer** to build, and the file has that same Ruby inside. It makes files for **Linux** and for
+**macOS**, on arm64 or x86-64. For a Mac, you have to build on a Mac, and an older macOS may not run the file: see
+[Other machines](targets.md).
 
 `rb2c check file.rb` says which methods go to C, and gives the reason for each one that does not. A method that stays in Ruby still
 works, with the speed of Ruby.
@@ -87,6 +88,7 @@ An item of a list that another thread changes in the middle of a loop can be see
   no error, on a machine without `/usr/share/zoneinfo`, such as Alpine.
 - YJIT is there, and off, as in Ruby. Rails turns it on by itself. For the rest, set `RUBY_YJIT_ENABLE=1`.
 - Nothing is encrypted: who has the file can read the code.
+- It does not start from a folder with a space in its path, because Ruby cannot. `RB2C_DATA` gives another folder.
 
 ## With --static
 

@@ -1,0 +1,44 @@
+# frozen_string_literal: true
+
+module RB2C
+  # Colors, and the ball that turns while something runs. Only for a person: a file or another program gets plain text.
+  module Screen
+    BALL = ['◐', '◓', '◑', '◒'].freeze
+    COLORS = { bold: 1, green: 32, yellow: 33, cyan: 36, gray: 90 }.freeze
+    CLEAR = "\r\e[K"
+
+    class << self
+      # What it does now. A step changes it.
+      attr_accessor :text
+
+      def color?(io) = io.tty? && !ENV.key?('NO_COLOR') && ENV['TERM'] != 'dumb'
+
+      def paint(text, color, io = $stdout) = color?(io) ? "\e[#{COLORS.fetch(color)}m#{text}\e[0m" : text
+
+      # The line that says that all is well.
+      def done(text) = color?($stdout) ? "#{paint('✓', :green)} #{text}" : text
+
+      def spin(text, show: true)
+        self.text = text
+        return yield unless show && color?($stderr)
+
+        begin
+          ball = Thread.new { turn }
+          yield
+        ensure
+          ball.kill.join
+          $stderr.print CLEAR
+        end
+      end
+
+      private
+
+      def turn
+        BALL.cycle do |one|
+          $stderr.print "#{CLEAR}#{paint(one, :yellow, $stderr)} #{text}"
+          sleep 0.1
+        end
+      end
+    end
+  end
+end

@@ -13,28 +13,123 @@ RSpec.describe 'rb2c' do
     expect(output).to include('/* Numbers.squares (int) -> int */')
   end
 
-  it 'takes the folder where it runs, and its name', :linux do
+  it 'takes the folder where it runs, and its name' do
     Dir.mktmpdir do |folder|
       FileUtils.mkdir_p("#{folder}/shop/exe")
       File.write("#{folder}/shop/exe/tool", "puts 'it works'")
 
-      runs = [['audit'], ['build'], ['build', '.'], ['build', '.', 'other']].map do |args|
+      runs = [['audit'], ['build'], ['build', '.'], ['build', '-o', 'other']].map do |args|
         Bundler.with_unbundled_env do
           Open3.capture2e(RbConfig.ruby, Helpers::EXE, *args, '--command', 'exe/tool', chdir: "#{folder}/shop")
         end
       end
 
       expect(runs.map { |_, status| status.exitstatus }).to eq([0, 0, 0, 0])
-      expect(runs.map { |output, _| output[/^  (\w+): [\d.]+ MB/, 1] }).to eq([nil, 'shop', 'shop', 'other'])
+      expect(runs.map { |output, _| output[%r{^(\w+): \w+/\w+, [\d.]+ MB}, 1] }).to eq([nil, 'shop', 'shop', 'other'])
       expect(Open3.capture2e({ 'HOME' => folder }, "#{folder}/shop/shop").first).to eq("it works\n")
     end
   end
 
-  it 'says what a folder needs, when it is not a Rails app', :linux do
+  # What `rb2c build` says in a folder with these files.
+  def build(*names)
     Dir.mktmpdir do |folder|
-      output, = Open3.capture2e(RbConfig.ruby, Helpers::EXE, 'build', chdir: folder)
+      FileUtils.mkdir_p("#{folder}/shop/lib")
+      ['lib/other.rb', *names].each { File.write("#{folder}/shop/#{it}", "puts '#{it}'") }
 
-      expect(output).to eq("rb2c: this folder has no bin/rails: say what to run, as in --command exe/tool\n")
+      output, status = Bundler.with_unbundled_env do
+        Open3.capture2e(RbConfig.ruby, Helpers::EXE, 'build', '-v', chdir: "#{folder}/shop")
+      end
+      return output unless status.success?
+
+      "#{output[/runs: .*/]} -> #{Open3.capture2e({ 'HOME' => folder }, "#{folder}/shop/shop").first}"
+    end
+  end
+
+  it 'finds the script of a folder' do
+    expect(build('hello.rb')).to eq("runs: hello.rb -> hello.rb\n")
+    expect(build('app.rb', 'hello.rb')).to eq("runs: app.rb -> app.rb\n")
+    expect(build('app.rb', 'main.rb')).to eq("runs: main.rb -> main.rb\n")
+  end
+
+  it 'says what to do when it cannot know what to run' do
+    expect(build('one.rb', 'two.rb')).to eq("rb2c: which one? rb2c build one.rb, or rb2c build two.rb\n")
+    expect(build).to start_with('rb2c: there is no app here')
+    expect(build('config.ru')).to include('say what to run, as in --command puma')
+  end
+
+  describe 'the words of Go' do
+    around do |example|
+      Dir.mktmpdir do |folder|
+        @folder = File.realpath(folder)
+        File.write("#{@folder}/main.rb", "puts ARGV.inspect\nexit 3")
+        example.run
+      end
+    end
+
+    def go(*, env: {})
+      Bundler.with_unbundled_env do
+        Open3.capture2e({ 'HOME' => "#{@folder}/home" }.merge(env), RbConfig.ruby, Helpers::EXE, *, chdir: @folder)
+      end
+    end
+
+    it 'runs a script with its arguments and its exit code, and leaves nothing' do
+      output, status = go('run', 'main.rb', '-v', 'one')
+
+      expect([output, status.exitstatus]).to eq([%(["-v", "one"]\n), 3])
+      expect(Dir.children(@folder)).to eq(['main.rb'])
+    end
+
+    it 'puts the file where -o says, and goes to the folder of -C' do
+      Dir.mkdir("#{@folder}/bin")
+      built = [['-o', 'bin/', 'main.rb'], ['-o', 'out/shop', '-ldflags=-s -w', 'main.rb']].map { go('build', *it).last }
+      inside = go('build', '-C', @folder, '-o', 'here').last
+
+      expect([*built, inside]).to all(be_success)
+      expect(['bin/main', 'out/shop', 'here'].map { File.executable?("#{@folder}/#{it}") }).to all(be(true))
+    end
+
+    it 'prints one line, and the rest only with -v or RB2CFLAGS' do
+      here = RB2C::Target.here
+
+      expect(go('build').first).to match(/\A\S+: #{here}, [\d.]+ MB, 0 methods in C, in [\d.]+ s\n\z/)
+      expect(go('build', '-v').first).to include('survey', 'gzip', 'inside: main.rb')
+      expect(go('build', env: { 'RB2CFLAGS' => '-v' }).first).to include('survey')
+      expect(go('build', '-x').first).to include('survey.rb')
+    end
+
+    it 'has the variables and the targets' do
+      env = { 'RB2COS' => 'linux', 'RB2CARCH' => 'amd64' }
+
+      expect(go('env', 'RB2COS', 'RB2CARCH', env:).first).to eq("linux\namd64\n")
+      expect(go('env').first).to include("RB2COS='#{RB2C::Target.here.os}'", "RB2CVERSION='#{RB2C::VERSION}'")
+      expect(go('tool', 'dist', 'list').first.split).to include(RB2C::Target.here.to_s, 'linux/amd64')
+      expect(go('version').first).to eq("rb2c version #{RB2C::VERSION} #{RB2C::Target.here}\n")
+    end
+
+    it 'says what it cannot build, before it does anything' do
+      other = RB2C::Target.here.arch == 'arm64' ? 'amd64' : 'arm64'
+      wrong = { { 'RB2COS' => 'windows' } => /no target windows/,
+                { 'RB2COS' => 'darwin', 'RB2CARCH' => other } => /needs a machine with that system/, }
+
+      wrong.each { |env, why| expect(go('build', env:).first).to match(why) }
+      expect(go('build', '-race').first).to start_with('rb2c: -race is of Go')
+      expect(go('build', '-ldflags=-X main.version=1').first).to start_with('rb2c: -ldflags is of Go')
+    end
+  end
+
+  it 'knows the command that the person wanted, and shows its help' do
+    expect(rb2c('bild').first).to eq("rb2c: there is no command `bild`. Is it `build`?\n")
+    expect(rb2c('build', '--help').first).to eq(RB2C::Help::COMMANDS['build'])
+    expect(rb2c('help', 'check').first).to eq(RB2C::Help::COMMANDS['check'])
+  end
+
+  it 'says that --docker needs Docker' do
+    Dir.mktmpdir do |folder|
+      File.write("#{folder}/main.rb", 'puts 1')
+      command = [RbConfig.ruby, Helpers::EXE, 'build', '--docker']
+      output, = Open3.capture2e({ 'PATH' => '/nothing' }, *command, chdir: folder)
+
+      expect(output).to match(%r{\Arb2c: linux/\w+ needs Docker here, and it does not run\n\z})
     end
   end
 

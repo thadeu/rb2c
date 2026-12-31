@@ -11,7 +11,8 @@ RSpec.describe 'rb2c build --static', :linux, :runtime do
   end
 
   def build(app)
-    output, status = Open3.capture2e(RbConfig.ruby, Helpers::EXE, 'build', '--static', app, "#{@folder}/app")
+    command = [RbConfig.ruby, Helpers::EXE, 'build', '-v', '--static', '-o', "#{@folder}/app", app]
+    output, status = Open3.capture2e(*command)
     raise output unless status.success?
 
     output

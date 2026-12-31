@@ -9,7 +9,7 @@ module RB2C
       library = "#{@root}/ruby/lib/ruby"
 
       copy(@ruby[:ruby], "#{@root}/ruby/bin/ruby")
-      copy(File.realpath(@ruby[:libruby]), "#{@root}/ruby/lib/#{@ruby[:soname]}")
+      copy(File.realpath(@ruby[:libruby]), "#{@root}/ruby/lib/#{@ruby[:soname]}") if File.file?(@ruby[:libruby])
       copy(@ruby[:library], "#{library}/#{@ruby[:api]}")
       Dir["#{@root}/ruby/lib/ruby/*/**/*.a"].each { File.delete(it) }
 

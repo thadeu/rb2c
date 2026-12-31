@@ -60,7 +60,7 @@ cd shop
 
 RAILS_ENV=production SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
 rb2c audit --fix          # secrets and tests stay out
-rb2c build                # makes the file `shop`
+RB2COS=linux rb2c build   # makes the file `shop`, for Linux. On Linux, `rb2c build` is enough
 ```
 
 This is all of the `Dockerfile`. It takes the place of the one that Rails made:
@@ -87,7 +87,7 @@ docker build -t shop .
 - The file and the image are for the kind of machine that makes them. For a server with x86-64, from a Mac with Apple Silicon:
 
   ```bash
-  RB2C_ARCH=amd64 rb2c build
+  RB2COS=linux RB2CARCH=amd64 rb2c build
   docker build --platform linux/amd64 -t shop .
   ```
 
@@ -119,7 +119,7 @@ COPY . .
 RUN SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
 
 RUN rb2c audit
-RUN rb2c build . /out/shop --lib libvips.so.42
+RUN rb2c build -o /out/shop --lib libvips.so.42
 
 # The image of production
 FROM debian:13-slim
@@ -304,6 +304,7 @@ docker compose up -d
 | `Missing secret_key_base`, or `ActiveSupport::MessageEncryptor::InvalidMessage` | `RAILS_MASTER_KEY` is not there, or is the key of another app |
 | `requires the libvips library` | Use [Example 2](#example-2-an-app-that-needs-more-libraries-such-as-libvips) |
 | `"/shop": not found`, in `docker build` | Run `rb2c build` before `docker build`, and look for `/shop` in `.dockerignore` |
+| `exec format error`, when the container starts | The file is for a Mac. Build it with `RB2COS=linux` |
 | `rb2c: cannot make /data/...: Permission denied` | The user of the container cannot write in `/data`, or the volume belongs to root |
 | `rb2c: cannot run ...: Permission denied` | The disk of `RB2C_DATA` is mounted with `noexec` |
 | `rb2c: there is no command` | It is not in `bin/`, and not in a gem of the `Gemfile` outside of `development` and `test` |

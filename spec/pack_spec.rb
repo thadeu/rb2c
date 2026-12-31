@@ -4,7 +4,7 @@ require 'fileutils'
 require 'json'
 
 # The secrets are made here, so that no key is in the repository.
-RSpec.describe RB2C::Packer, :linux do
+RSpec.describe RB2C::Packer do
   around do |example|
     Dir.mktmpdir do |folder|
       @folder = folder
@@ -67,6 +67,20 @@ RSpec.describe RB2C::Packer, :linux do
     )
     expect(packer.secrets).to eq(['.env'])
     expect(Dir.children("#{@folder}/packed.data")).to include('storage', 'versions')
+  end
+
+  it 'makes a smaller file with trim, that says the same' do
+    pack(command: ['bin/server'])
+    usual = [File.size("#{@folder}/packed"), packed.first]
+    FileUtils.rm_rf(["#{@folder}/work", "#{@folder}/packed.data"])
+    pack(command: ['bin/server'], trim: true)
+
+    expect(File.size("#{@folder}/packed")).to be < usual.first * 0.8
+    expect(packed.first).to eq(usual.last)
+
+    File.open("#{@folder}/packed", 'r+b') { |file| file.seek(3_000_000) && file.write("\0" * 4096) }
+    FileUtils.rm_rf("#{@folder}/packed.data")
+    expect(packed.first).to include('damaged')
   end
 
   it 'opens its files once, also when many start together' do
@@ -133,10 +147,11 @@ RSpec.describe RB2C::Packer, :linux do
 
     expect(sizes.max - sizes.min).to be < 1_000
 
-    # One with another name can be there on purpose, so it goes in, and the build says it
+    # The same for one with another name
     File.rename("#{app}/packed", "#{app}/other")
     FileUtils.rm_rf("#{app}/work")
-    expect(pack(command: ['bin/server']).packs).to eq(['other'])
+    pack(command: ['bin/server'])
+    expect(File.size("#{app}/packed") - sizes.min).to be < 1_000
   end
 
   it 'compiles all the Ruby of the app, and leaves what is not Ruby' do
@@ -188,6 +203,31 @@ RSpec.describe RB2C::Packer, :linux do
     File.open(path, 'r+b') { |file| file.seek(File.size(path) / 2) && file.write("\0" * 4096) }
 
     expect(packed).to match([a_string_including('damaged'), have_attributes(success?: false)])
+  end
+
+  it 'gives RB2CMAXPROCS to Ruby, as the number of Ractors that run at the same time' do
+    File.write("#{app}/bin/server", "p ENV.fetch('RUBY_MAX_CPU', nil)\n")
+    pack(command: ['bin/server'])
+
+    expect([packed.first, packed(env: { 'RB2CMAXPROCS' => '2' }).first]).to eq(["nil\n", "\"2\"\n"])
+  end
+
+  it 'says that Ruby cannot start in a folder with a space' do
+    pack(command: ['bin/server'])
+
+    expect(packed(env: { 'RB2C_DATA' => "#{@folder}/a b" }).first).to match(/a b.* has a space.*Set RB2C_DATA/)
+  end
+
+  # Only the system may be there: nothing of Homebrew, and nothing of the Ruby that made it.
+  it 'needs no library of the machine', :mac do
+    pack(command: ['bin/server'])
+    packed
+    files = Dir["#{@folder}/packed.data/versions/*/**/*"].select { RB2C::MachO.file?(it) }
+    needs = files.flat_map { RB2C::MachO.new(it).needs.map(&:text) }.uniq
+
+    expect(needs).to include('@executable_path/../lib/libruby.4.1.dylib').or include(start_with('/usr/lib/'))
+    expect(needs.grep_v(%r{\A(/usr/lib/|/System/|@)})).to eq([])
+    expect(system('codesign', '-v', '--strict', "#{@folder}/packed")).to be(true)
   end
 
   it 'gives a tool all its arguments' do

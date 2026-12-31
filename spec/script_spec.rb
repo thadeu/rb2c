@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe 'rb2c build of a script', :linux do
+RSpec.describe 'rb2c build of a script' do
   around do |example|
     Dir.mktmpdir do |folder|
       @folder = File.realpath(folder)
@@ -20,7 +20,7 @@ RSpec.describe 'rb2c build of a script', :linux do
   # Builds the script, takes its folder away, and runs the pack with nothing of the machine.
   def run_pack(*, name: 'main.rb')
     output, status = Bundler.with_unbundled_env do
-      Open3.capture2e(RbConfig.ruby, Helpers::EXE, 'build', "#{@folder}/blog/#{name}", "#{@folder}/packed")
+      Open3.capture2e(RbConfig.ruby, Helpers::EXE, 'build', '-v', "#{@folder}/blog/#{name}", "#{@folder}/packed")
     end
     raise output unless status.success?
 
@@ -119,7 +119,7 @@ RSpec.describe 'rb2c build of a script', :linux do
     end
 
     expect(['2.7.8', '3.4.13'].map(&build))
-      .to eq(['2.7.8', '3.4.13'].map { "rb2c: a pack needs Ruby 4.0 or newer, and `ruby` here is #{it}\n" })
+      .to match([/needs Ruby 4.0 or newer, and `ruby` here is 2.7.8. .*--docker/, /`ruby` here is 3.4.13/])
     expect(['4.0.0', '4.10.0', '5.0.0'].map(&build)).to all(not_include('or newer'))
     expect(File.exist?("#{@folder}/packed")).to be(false)
   end

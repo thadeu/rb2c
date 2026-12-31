@@ -2,6 +2,7 @@
 
 require 'open3'
 require 'rb2c'
+require 'rb2c/cli'
 require 'tmpdir'
 
 # What the specs share.
@@ -35,7 +36,8 @@ RSpec.configure do |config|
 
   config.include Helpers
 
-  config.before(:each, :linux) { skip 'needs Linux: use make test' unless RUBY_PLATFORM.include?('linux') }
+  config.before(:each, :linux) { skip 'only for Linux: use make test' unless RB2C::Target.here.os == 'linux' }
+  config.before(:each, :mac) { skip 'only for a Mac' unless RB2C::Target.here.os == 'darwin' }
   config.before(:each, :runtime) do
     skip 'needs the runtime: use make test' unless File.directory?(RB2C::Builder::RUNTIME)
   end

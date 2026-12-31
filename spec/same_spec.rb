@@ -2,7 +2,7 @@
 
 # The rule of the project: with C or without it, a program prints the same. The app of fixtures/cases calls each
 # method with good and bad arguments, and prints the values and the errors.
-RSpec.describe 'The same answers as Ruby', :linux do
+RSpec.describe 'The same answers as Ruby' do
   it 'for thousands of calls: overflow, NaN, wrong types, errors, threads and Ractors' do
     Dir.mktmpdir do |folder|
       app = "#{Helpers::FIXTURES}/cases/main.rb"

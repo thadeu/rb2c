@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'json'
-require 'rb2c/archive'
 require 'rb2c/contents'
 require 'rb2c/outside'
 require 'rb2c/secrets'
@@ -52,6 +51,17 @@ module RB2C
       new
     end
 
+    # What a new app needs before its first build. It never changes a file that is there.
+    def first_fix
+      return [] if File.exist?("#{@app}/#{Contents::FILE}")
+      return [] unless ['Gemfile', 'config.ru'].any? { File.file?("#{@app}/#{it}") }
+
+      @contents = Contents.new(@app, keep: @keep)
+      fix(files)
+    rescue Errno::EACCES, Errno::EROFS
+      []
+    end
+
     private
 
     def files
@@ -75,8 +85,6 @@ module RB2C
       return unless stat.file?
       return Finding.fix(path, 'a secret, and who has the pack can read it') if Secrets.secret?(@app, path)
       return Finding.fix(path, 'a file of macOS', '.DS_Store') if File.basename(path) == '.DS_Store'
-      return if own?(path)
-      return Finding.fix(path, 'a pack that rb2c made') if Archive.pack?("#{@app}/#{path}")
 
       Finding.tip(path, "a large file: #{megabytes(stat.size)}") if stat.size > LARGE
     end
@@ -90,7 +98,7 @@ module RB2C
     end
 
     # What `rb2c build` makes here has the name of the folder, and never goes into itself.
-    def own?(path) = path == File.basename(@app) && (!File.file?("#{@app}/#{path}") || Archive.pack?("#{@app}/#{path}"))
+    def own?(path) = path == File.basename(@app)
 
     def data?(folder) = Dir["#{folder}/versions/*/keep"].any?
 
@@ -127,7 +135,7 @@ module RB2C
       return [] if survey
       return [Finding.tip('Gemfile', "not checked: #{@old}")] if @old
 
-      [Finding.stop('Gemfile', "the gems are not ready: #{@broken}")]
+      [Finding.stop('Gemfile', @broken)]
     end
 
     def survey
@@ -138,20 +146,8 @@ module RB2C
       @old = e.message
       nil
     rescue Error => e
-      # The first line is the command, and the next one is what Ruby said
-      first, second = e.message.lines(chomp: true)
-      @broken = short((second || first).sub(/\A\S+:\d+:in .+?': /, ''))
+      @broken = e.message
       nil
-    end
-
-    # Before `bundle install`, Bundler names every gem of the app.
-    def short(text)
-      names = text[/\ACould not find (.+) in locally installed gems/, 1]&.split(', ')
-      return text unless names
-
-      more = " and #{names.size - 2} more" if names.size > 2
-
-      "#{names.first(2).join(', ')}#{more} not found. Run `bundle install`"
     end
   end
 end

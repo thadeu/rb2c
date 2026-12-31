@@ -10,6 +10,7 @@
 #include <ftw.h>
 #include <limits.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,13 +20,41 @@
 #include <unistd.h>
 #include <zlib.h>
 
+#if defined(RB2C_XZ) && defined(__APPLE__)
+#include <compression.h>
+#elif defined(RB2C_XZ)
+#include <lzma.h>
+#endif
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <mach-o/getsect.h>
+#include <mach-o/ldsyms.h>
+#endif
+
 #define MAGIC "RB2CPACK"
 #define PATH_SIZE 4096
 #define ROOM (1 << 20)
 
-struct trailer { char id[32], name[64]; uint64_t start, size, web; char magic[8]; };
+/* what: WEB, and XZ */
+struct trailer { char id[32], name[64]; uint64_t start, size, what; char magic[8]; };
 
-struct source { FILE *file; uint64_t left; z_stream z; unsigned char in[ROOM], out[ROOM]; size_t at, filled; };
+#define WEB 1
+#define XZ 2
+
+struct source {
+  FILE *file;
+  uint64_t left;
+  bool xz;
+  z_stream z;
+#if defined(RB2C_XZ) && defined(__APPLE__)
+  compression_stream x;
+#elif defined(RB2C_XZ)
+  lzma_stream x;
+#endif
+  unsigned char in[ROOM], out[ROOM];
+  size_t at, filled;
+};
 
 static void stop(const char *format, ...)
 {
@@ -71,7 +100,65 @@ static void folder(const char *path)
   if (mkdir(part, 0700) != 0 && errno != EEXIST) stop("cannot make %s: %s", part, strerror(errno));
 }
 
-/* The next bytes of the archive. The gzip has many parts, one after the other. */
+#ifdef RB2C_XZ
+/* The same as inflate for xz. `z` has the places, so the two are one thing for the rest. The system of Apple reads xz. */
+static bool open_xz(struct source *s)
+{
+#ifdef __APPLE__
+  return compression_stream_init(&s->x, COMPRESSION_STREAM_DECODE, COMPRESSION_LZMA) == COMPRESSION_STATUS_OK;
+#else
+  s->x = (lzma_stream)LZMA_STREAM_INIT;
+
+  return lzma_stream_decoder(&s->x, UINT64_MAX, 0) == LZMA_OK;
+#endif
+}
+
+static bool read_xz(struct source *s)
+{
+  bool well, end;
+
+#ifdef __APPLE__
+  compression_status state;
+
+  s->x.src_ptr = s->z.next_in;
+  s->x.src_size = s->z.avail_in;
+  s->x.dst_ptr = s->z.next_out;
+  s->x.dst_size = s->z.avail_out;
+  state = compression_stream_process(&s->x, 0);
+  s->z.next_in = (unsigned char *)s->x.src_ptr;
+  s->z.avail_in = s->x.src_size;
+  s->z.next_out = s->x.dst_ptr;
+  s->z.avail_out = s->x.dst_size;
+  end = state == COMPRESSION_STATUS_END;
+  well = end || state == COMPRESSION_STATUS_OK;
+
+  if (end) compression_stream_destroy(&s->x);
+#else
+  lzma_ret state;
+
+  s->x.next_in = s->z.next_in;
+  s->x.avail_in = s->z.avail_in;
+  s->x.next_out = s->z.next_out;
+  s->x.avail_out = s->z.avail_out;
+  state = lzma_code(&s->x, LZMA_RUN);
+  s->z.next_in = (unsigned char *)s->x.next_in;
+  s->z.avail_in = s->x.avail_in;
+  s->z.next_out = s->x.next_out;
+  s->z.avail_out = s->x.avail_out;
+  end = state == LZMA_STREAM_END;
+  well = end || state == LZMA_OK;
+
+  if (end) lzma_end(&s->x);
+#endif
+
+  return well && (!end || open_xz(s));
+}
+#else
+static bool open_xz(struct source *s) { (void)s; return false; }
+static bool read_xz(struct source *s) { (void)s; return false; }
+#endif
+
+/* The next bytes of the archive. It has many parts, one after the other. */
 static void fill(struct source *s)
 {
   int state;
@@ -92,6 +179,12 @@ static void fill(struct source *s)
     }
 
     if (s->z.avail_in == 0) break;
+
+    if (s->xz) {
+      if (!read_xz(s)) stop("the file is damaged");
+
+      continue;
+    }
 
     state = inflate(&s->z, Z_NO_FLUSH);
 
@@ -186,7 +279,7 @@ static int erase(const char *path, const struct stat *stat, int type, struct FTW
   return remove(path);
 }
 
-static void first_run(FILE *file, const struct trailer *t, const char *data, const char *root)
+static void first_run(FILE *file, long begin, const struct trailer *t, const char *data, const char *root)
 {
   char part[PATH_SIZE], name[PATH_SIZE];
   struct source *s;
@@ -215,9 +308,13 @@ static void first_run(FILE *file, const struct trailer *t, const char *data, con
 
   if (!s || inflateInit2(&s->z, 15 + 16) != Z_OK) stop("no memory");
 
-  fseek(file, (long)t->start, SEEK_SET);
+  fseek(file, (long)(begin + t->start), SEEK_SET);
   s->file = file;
   s->left = t->size;
+  s->xz = t->what & XZ;
+
+  if (s->xz && !open_xz(s)) stop("this program cannot read xz");
+
   open_files(s, part);
   inflateEnd(&s->z);
   free(s);
@@ -236,7 +333,7 @@ static void data_folder(const struct trailer *t, char *out)
 
   if (asked && asked[0] == '/') join(out, "%s", asked);
   else if (asked && asked[0]) join(out, "%s/%s", here, asked);
-  else if (t->web) join(out, "%s/%s.data", here, t->name);
+  else if (t->what & WEB) join(out, "%s/%s.data", here, t->name);
   else if (cache && cache[0] == '/') join(out, "%s/rb2c/%s", cache, t->name);
   else if (home && home[0] == '/' && access(home, W_OK) == 0) join(out, "%s/.cache/rb2c/%s", home, t->name);
   else join(out, "/tmp/rb2c-%d/%s", (int)getuid(), t->name);
@@ -339,23 +436,46 @@ static void set_env(const char *root)
   fclose(file);
 }
 
+/* RB2CMAXPROCS is the GOMAXPROCS of Go. Ruby has a name for it: how many Ractors run at the same time. */
+static void limit(void)
+{
+  const char *most = getenv("RB2CMAXPROCS");
+
+  if (most && most[0]) setenv("RUBY_MAX_CPU", most, 1);
+}
+
+/* On Linux, the loader of the pack starts Ruby, with the libraries of the pack. On a Mac, each file says where they are. */
 static void run(const char *root, const char *script, int argc, char **argv)
 {
-  char loader[PATH_SIZE], libraries[PATH_SIZE], ruby[PATH_SIZE], start[PATH_SIZE], name[PATH_SIZE];
+  char ruby[PATH_SIZE], start[PATH_SIZE], name[PATH_SIZE];
   char **list = calloc(argc + 10, sizeof(char *));
+  const char *program = ruby;
   int i, count = 0;
+
+  /* The variable RUBYOPT is a list with spaces, and Ruby has no way to write one in a path */
+  if (strchr(root, ' ')) stop("%s has a space, and Ruby cannot start there. Set RB2C_DATA to another folder", root);
+
+  join(ruby, "%s/ruby/bin/ruby", root);
+  join(name, "%s/bin/ruby", root);
+
+#ifndef __APPLE__
+  char loader[PATH_SIZE], libraries[PATH_SIZE];
 
   join(loader, "%s/lib/ld.so", root);
   join(libraries, "%s/ruby/lib:%s/lib", root, root);
-  join(ruby, "%s/ruby/bin/ruby", root);
-  join(name, "%s/bin/ruby", root);
+  program = loader;
 
   list[count++] = loader;
   list[count++] = "--library-path";
   list[count++] = libraries;
   list[count++] = "--argv0";
+#endif
+
   list[count++] = name;
+
+#ifndef __APPLE__
   list[count++] = ruby;
+#endif
 
   if (script) {
     join(start, "%s/%s", root, script);
@@ -365,27 +485,68 @@ static void run(const char *root, const char *script, int argc, char **argv)
   for (i = 1; i < argc; i++) list[count++] = argv[i];
 
   set_env(root);
+  limit();
   setenv("RB2C_ROOT", root, 1);
-  execv(loader, list);
+  execv(program, list);
 
-  stop("cannot run %s: %s", loader, strerror(errno));
+  stop("cannot run %s: %s", program, strerror(errno));
+}
+
+/* The path of this program. */
+static void find_me(char *me)
+{
+#ifdef __APPLE__
+  char path[PATH_SIZE];
+  uint32_t size = sizeof(path);
+
+  if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, me)) stop("cannot find this program");
+#else
+  ssize_t size = readlink("/proc/self/exe", me, PATH_SIZE - 1);
+
+  if (size < 0) stop("cannot read /proc/self/exe");
+
+  me[size] = 0;
+#endif
+}
+
+/* Reads the trailer, and says where the pack starts: it is a part of the program on a Mac, and its end on Linux. */
+static bool find_pack(FILE *file, struct trailer *t, long *begin)
+{
+  long end;
+
+#ifdef __APPLE__
+  const struct section_64 *part = getsectbynamefromheader_64(&_mh_execute_header, "__RB2C", "__pack");
+
+  if (!part) return false;
+
+  *begin = part->offset;
+  end = *begin + (long)part->size;
+#else
+  *begin = 0;
+
+  if (fseek(file, 0, SEEK_END) != 0) return false;
+
+  end = ftell(file);
+#endif
+
+  if (fseek(file, end - (long)sizeof(*t), SEEK_SET) != 0 || fread(t, sizeof(*t), 1, file) != 1) return false;
+
+  return memcmp(t->magic, MAGIC, sizeof(t->magic)) == 0;
 }
 
 int main(int argc, char **argv)
 {
   char me[PATH_SIZE], data[PATH_SIZE], root[PATH_SIZE];
   struct trailer t;
-  ssize_t size = readlink("/proc/self/exe", me, sizeof(me) - 1);
+  long begin;
   FILE *file;
 
-  if (size < 0) stop("cannot read /proc/self/exe");
-
-  me[size] = 0;
+  find_me(me);
   file = fopen(me, "rb");
 
-  if (!file || fseek(file, -(long)sizeof(t), SEEK_END) != 0 || fread(&t, sizeof(t), 1, file) != 1) stop("cannot read %s", me);
+  if (!file) stop("cannot read %s", me);
 
-  if (memcmp(t.magic, MAGIC, sizeof(t.magic)) != 0) {
+  if (!find_pack(file, &t, &begin)) {
     *strrchr(me, '/') = 0;
     *strrchr(me, '/') = 0;
     run(me, NULL, argc, argv);
@@ -394,7 +555,7 @@ int main(int argc, char **argv)
   data_folder(&t, data);
   join(root, "%s/versions/%.32s", data, t.id);
 
-  if (access(root, F_OK) != 0) first_run(file, &t, data, root);
+  if (access(root, F_OK) != 0) first_run(file, begin, &t, data, root);
 
   fclose(file);
   run(root, "start.rb", argc, argv);

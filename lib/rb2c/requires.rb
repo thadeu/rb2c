@@ -71,7 +71,7 @@ module RB2C
       path = File.expand_path(name, File.dirname(@path))
 
       # Without a file, Ruby raises when it gets there, as it does now
-      found = [path, "#{path}.rb", "#{path}.so"].find { File.file?(it) }
+      found = [path, "#{path}.rb", "#{path}.so", "#{path}.bundle"].find { File.file?(it) }
       @files << File.realpath(found) if found
     end
 

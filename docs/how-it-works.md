@@ -18,12 +18,16 @@ app.rb ── Program ── Unit ── Compiler ── app.c ── gcc ──
 | `c/values.c` | what comes from Ruby: `@variables`, constants and strings, and how to put a string back |
 | `c/hook.c` | puts the C in the place of the Ruby method |
 | `builder.rb`, `bytecode.rb`, `boot.rb`, `c/main.c` | the extension, and the binary of `--static` |
-| `packer.rb`, `contents.rb`, `ignore.rb`, `keep.rb`, `ruby_files.rb`, `gem_files.rb`, `libraries.rb`, `survey.rb`, `archive.rb` | the file of a script or an app: what goes in |
+| `packer.rb`, `contents.rb`, `ignore.rb`, `keep.rb`, `ruby_files.rb`, `gem_files.rb`, `survey.rb`, `archive.rb` | the file of a script or an app: what goes in |
+| `linux.rb`, `mac.rb`, `mach_o.rb` | the same for each system: its libraries, and how it becomes one file |
+| `target.rb`, `docker.rb` | for which machine, and how to build for a Linux that is not this one |
 | `script.rb`, `requires.rb` | what a script needs: only the files that it requires, or all of its folder |
 | `audit.rb`, `secrets.rb` | what is wrong with an app. The packer does not judge, it only obeys `.rb2cignore` |
+| `cli.rb`, `build.rb`, `options.rb`, `help.rb`, `screen.rb` | the commands, and what a person sees |
+| `test.rb`, `swap.rb` | the tests of the app, with its methods in C |
 | `check.rb`, `table.rb`, `words.rb` | which methods go to C, and why the others do not |
 | `c/launcher.c`, `preload.rb`, `start.rb` | the file of a script or an app: what runs first |
-| `install.sh`, `packaging/` | how people get rb2c: the installer, the command for a Mac, the formula of Homebrew |
+| `install.sh`, `packaging/` | how people get rb2c: the installer, and the formula of Homebrew |
 
 ## Types without types
 
@@ -103,6 +107,11 @@ An app looks for its files, so it needs real ones. `packer.rb` puts Ruby, the ge
 
 The launcher needs nothing: it is static. It opens the files once, with a lock, in a folder with the name of their SHA-256. Then it starts the
 libc that is in there, and that one starts Ruby. This is why it runs on Alpine.
+
+On a Mac it is another way to the same thing. No program there is without the libraries of macOS, and each file says where its libraries are. So
+`mac.rb` copies the ones of Homebrew, writes the new place in each file, and signs it again. The gzip is a section of the program,
+`__RB2C,__pack`, and not at its end, so one signature is good for all of it. The clang of Apple compiles the C, and the specs compare the same
+119,000 answers there.
 
 Ruby looks for its library where it was built, so `RUBYLIB` shows it the way. `RUBYLIB` comes before the gems, and then an old `json` of Ruby
 would win over the one of the Gemfile. `preload.rb` puts the folders back in their normal order before anything else loads.

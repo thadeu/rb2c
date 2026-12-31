@@ -2,6 +2,7 @@
 
 require 'fileutils'
 require 'rb2c/outside'
+require 'rb2c/target'
 require 'rb2c/unit'
 
 module RB2C
@@ -9,10 +10,13 @@ module RB2C
   class Builder
     include Outside
 
-    # Without -fno-thread-jumps, gcc 14.2 gives a wrong answer for a < b and a <= b when one is NaN. Without
-    # -fno-optimize-sibling-calls, a recursion that never ends does not fill the stack, and never stops.
-    FLAGS = ['-O2', '-ffp-contract=off', '-fno-math-errno', '-fno-thread-jumps', '-fno-optimize-sibling-calls', '-w',
-             '-ffunction-sections', '-fdata-sections',].freeze
+    # Without -fno-optimize-sibling-calls, a recursion that never ends does not fill the stack, and never stops.
+    FLAGS = ['-O2', '-ffp-contract=off', '-fno-math-errno', '-fno-optimize-sibling-calls', '-w', '-ffunction-sections',
+             '-fdata-sections',].freeze
+
+    # Without it, gcc 14.2 gives a wrong answer for a < b and a <= b when one is NaN. The clang of a Mac has no such
+    # option.
+    GCC = ['-fno-thread-jumps'].freeze
 
     # What `make runtime` builds: `src` is the source of CRuby after make, and `ruby` is where it was installed.
     RUNTIME = ENV.fetch('RB2C_RUNTIME', '/opt/rb2c')
@@ -26,7 +30,6 @@ module RB2C
       @times = {}
 
       raise Error, "there is no file #{main}" unless File.file?(@main)
-      raise Error, 'build and ext need Linux: use `make build`' unless RUBY_PLATFORM.include?('linux')
 
       FileUtils.mkdir_p(folder)
     end
@@ -36,7 +39,7 @@ module RB2C
       compile_ruby([@main, *relatives(@main)])
 
       step('gcc') do
-        gcc('-fPIC', '-shared', *headers, "#{@folder}/app.c", '-o', "#{@folder}/rb2c_app.so", '-s', '-lm')
+        shared("#{@folder}/rb2c_app", *headers, "#{@folder}/app.c")
       end
 
       @unit.program.files.each_key { |path| copy(path) }
@@ -44,6 +47,7 @@ module RB2C
 
     # One file with the app, its libraries and CRuby.
     def binary(output)
+      raise Error, '--static is only for Linux: RB2COS=linux' if mac?
       raise Error, "--static needs the Ruby of `make runtime`, in #{RUNTIME}" unless File.directory?("#{RUNTIME}/src")
 
       own = [@main, *relatives(@main)]
@@ -58,14 +62,7 @@ module RB2C
 
     private
 
-    def gcc(*) = run(ENV.fetch('CC', 'gcc'), *FLAGS, *)
-
-    # Of the Ruby in the PATH, which is the one that will load the extension.
-    def headers
-      script = 'puts RbConfig::CONFIG.values_at(%q(rubyhdrdir), %q(rubyarchhdrdir))'
-
-      run('ruby', '-rrbconfig', '-e', script).lines(chomp: true).map { "-I#{it}" }
-    end
+    def gcc(*) = cc(*FLAGS, *GCC, *)
 
     def compile_ruby(paths)
       step('ruby to C') do

@@ -54,7 +54,7 @@ jobs:
 
       - name: Make rb2c one file, and run it where there is no Ruby
         run: |
-          make bin
+          make bin-linux ARCH="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
           docker run --rm -v "$PWD":/app -w /app debian:13-slim tmp/bin/rb2c check bench/work.rb
           docker run --rm -v "$PWD":/app -w /app alpine:3.20 tmp/bin/rb2c check bench/work.rb
 

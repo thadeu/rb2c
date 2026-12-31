@@ -3,6 +3,10 @@
 module RB2C
   # The gems of the Gemfile, as they are installed.
   module GemFiles
+    # What a gem has for people, for tools, and to compile itself. The licenses stay.
+    UNUSED = ['ext', 'sig', 'rbi', 'test', 'spec', 'doc', 'docs', 'examples', 'benchmark', 'README.md',
+              'CHANGELOG.md',].freeze
+
     private
 
     # The same folders that `gem install` makes, all in one place.
@@ -55,10 +59,12 @@ module RB2C
 
     # What the compiler left, and the libraries that a gem brings for other versions of Ruby.
     def clean(folder)
-      FileUtils.rm_f(Dir["#{folder}/ext/**/*.{o,so,a}"])
+      FileUtils.rm_f(Dir["#{folder}/ext/**/*.{o,so,bundle,a}"])
+      FileUtils.rm_rf(UNUSED.map { "#{folder}/#{it}" }) if @trim
 
       Dir["#{folder}/lib/**/[0-9].[0-9]"].each do |path|
-        FileUtils.rm_rf(path) if File.basename(path) != @ruby[:version][/\A\d+\.\d+/] && Dir["#{path}/*.so"].any?
+        other = File.basename(path) != @ruby[:version][/\A\d+\.\d+/]
+        FileUtils.rm_rf(path) if other && Dir["#{path}/*.{so,bundle}"].any?
       end
     end
   end

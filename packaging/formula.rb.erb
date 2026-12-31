@@ -2,41 +2,30 @@
 class Rb2c < Formula
   desc "One file from a Ruby script or app, with its calculations in C"
   homepage "https://github.com/thadeu/rb2c"
-  url "<%= url('darwin') %>"
   version "<%= RB2C::VERSION %>"
-  sha256 "<%= sums['darwin'] %>"
   license "MIT"
-
-  on_linux do
-    on_arm do
-      url "<%= url('linux-arm64') %>"
-      sha256 "<%= sums['linux-arm64'] %>"
+<% { 'macos' => 'darwin', 'linux' => 'linux' }.each do |name, os| %>
+  on_<%= name %> do
+<% { 'arm' => 'arm64', 'intel' => 'amd64' }.each do |chip, arch| next unless sums["#{os}-#{arch}"] -%>
+    on_<%= chip %> do
+      url "<%= url("#{os}-#{arch}") %>"
+      sha256 "<%= sums["#{os}-#{arch}"] %>"
     end
-
-    on_intel do
-      url "<%= url('linux-amd64') %>"
-      sha256 "<%= sums['linux-amd64'] %>"
-    end
+<% end -%>
   end
-
+<% end %>
   def install
-    if OS.mac?
-      libexec.install "rb2c", "linux-arm64", "linux-amd64"
-      bin.install_symlink libexec/"rb2c"
-    else
-      bin.install "rb2c"
-    end
+    bin.install "rb2c"
   end
 
   def caveats
-    if OS.mac?
-      "The files that rb2c makes are for Linux, so it needs Docker on a Mac."
-    else
-      "rb2c needs Ruby 4.0 or newer to build. `rb2c check` and `rb2c audit` work without it."
-    end
+    <<~TEXT
+      rb2c needs Ruby 4.0 or newer to build. `rb2c check` and `rb2c audit` work without it.
+      It needs Docker only to build for a Linux that is not this machine.
+    TEXT
   end
 
   test do
-    assert_equal version.to_s, shell_output("#{bin}/rb2c version").strip
+    assert_match version.to_s, shell_output("#{bin}/rb2c version")
   end
 end

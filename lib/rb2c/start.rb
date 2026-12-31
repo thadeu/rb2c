@@ -44,7 +44,8 @@ end
 abort "rb2c: there is no command `#{name}` in this app" unless file
 
 first = File.open(file, 'rb') { it.gets.to_s }
-exec(file, *ARGV) if first.start_with?("\x7FELF".b) || (first.start_with?('#!') && !first.include?('ruby'))
+programs = ["\x7FELF".b, "\xCF\xFA\xED\xFE".b, "\xCA\xFE\xBA\xBE".b]
+exec(file, *ARGV) if first.start_with?(*programs) || (first.start_with?('#!') && !first.include?('ruby'))
 
 # Ruby gives DATA only to the file that it starts with
 text = File.binread(file)

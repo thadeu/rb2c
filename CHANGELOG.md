@@ -9,15 +9,25 @@ The first version, an experiment.
 - `rb2c build main.rb` makes one file from a script, with the Ruby and the gems that are installed. It takes what the script requires, or all of
   its folder when the code uses it, and says why.
 - It works with Ruby 4.0 and newer. `--static` always has Ruby 4.1 inside.
-- `install.sh`, for Linux and for a Mac with Docker, and a formula of Homebrew.
+- `rb2c build` makes a file for the machine where it runs: Linux or a Mac, with no Docker. `RB2COS` and `RB2CARCH`, as `GOOS` and `GOARCH`, make
+  one for another Linux, with Docker.
+- The options and the variables of Go: `-o`, `-C`, `-v`, `-x`, `rb2c run`, `rb2c env`, `rb2c tool dist list`, `RB2CFLAGS` and `RB2CMAXPROCS`.
+- `rb2c build` prints one line, and a ball turns while it works. `-v` prints each step.
+- `rb2c build --trim` makes a smaller file, with xz. `--docker` needs no Ruby on the machine, and makes a file for Linux.
+- `rb2c test` runs the tests of an app with its methods in C.
+- The first `build`, `check` or `audit` of an app writes `.rb2cignore`.
+- `rb2c help build`, and a shorter `rb2c help`.
+- A file that rb2c made before never goes into a new one.
+- `install.sh`, for Linux and for a Mac, and a formula of Homebrew.
 - `rb2c build --static` makes a smaller binary, with a static CRuby inside and no JIT.
 - `rb2c build folder` makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries of the system and the app.
   `--command` picks what it runs, and `--lib` adds a library that a gem opens by itself.
 - **All the folder goes into the pack, and `.rb2cignore` says what stays out**, with the rules of a `.gitignore`. rb2c leaves nothing out by
   itself any more, also no secret: it only prints the ones that are inside.
-- `rb2c build . out/shop` makes the folder `out` when it is not there.
+- `rb2c build -o out/shop` makes the folder `out` when it is not there.
 - `docs/use-with-rails.md`: a Rails app in production, with Docker.
 - `rb2c build` and `rb2c audit`, with nothing after them, take the folder where they run. The file gets the name of the folder.
+  Without a `config.ru`, it runs `main.rb`, `app.rb`, or the only script.
 - `rb2c audit` finds secrets, folders that are only for a developer, old packs and a wrong command. `--fix` writes `.rb2cignore`.
 - `--keep public/uploads` for more folders that the app writes, and `--env KEY=value`.
 - The methods in any `.rb` file of the app can be C, and not only those of `app`, `lib`, `bin` and `exe`. A template that is not Ruby does

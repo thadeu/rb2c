@@ -3,7 +3,7 @@
 require_relative '../fuzz/round'
 
 # Random methods with random arguments. `make fuzz` runs new ones for a minute, and here they are always the same.
-RSpec.describe Fuzz::Round, :linux do
+RSpec.describe Fuzz::Round do
   it 'finds no other answer than the one of Ruby' do
     results = [1, 2].map { described_class.new(it).run }
 

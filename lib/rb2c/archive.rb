@@ -1,40 +1,49 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'open3'
 require 'zlib'
 
 module RB2C
-  # Writes the files of a folder in the format that launcher.c reads, in gzip.
+  # Writes the files of a folder in the format that launcher.c reads, in gzip, or in xz with the program `press`.
   class Archive
     PART = 4 * 1024 * 1024
     TRAILER = 'a32a64Q<Q<Q<a8'
     MAGIC = 'RB2CPACK'
+    WEB = 1
+    XZ = 2
 
-    def initialize(folder)
+    def initialize(folder, press: nil)
       @folder = folder
+      @press = press
     end
 
     def self.pack?(path)
       size = File.size(path)
+      return false if size <= MAGIC.size
+      return true if File.binread(path, MAGIC.size, size - MAGIC.size) == MAGIC
 
-      size > MAGIC.size && File.binread(path, MAGIC.size, size - MAGIC.size) == MAGIC
+      # On a Mac, the pack is a part of the program, which has a name for it
+      start = File.binread(path, 16_384)
+      start.start_with?("\xCF\xFA\xED\xFE".b) && start.include?("__RB2C\0".b)
     end
 
     # The launcher, the files, and the trailer that says where they are.
-    def write(output, launcher:, name:, web:)
+    def write(output, name:, web:, launcher: nil)
       digest = Digest::SHA256.new
-      start = File.size(launcher)
+      start = launcher ? File.size(launcher) : 0
       size = 0
 
       File.open("#{output}.part", 'wb', 0o755) do |file|
-        IO.copy_stream(launcher, file)
+        IO.copy_stream(launcher, file) if launcher
 
         parts do |part|
           digest << part
           size += file.write(part)
         end
 
-        file.write([digest.hexdigest[0, 32], name, start, size, web ? 1 : 0, MAGIC].pack(TRAILER))
+        what = (web ? WEB : 0) | (@press ? XZ : 0)
+        file.write([digest.hexdigest[0, 32], name, start, size, what, MAGIC].pack(TRAILER))
       end
 
       File.rename("#{output}.part", output)
@@ -47,11 +56,22 @@ module RB2C
       waiting = []
 
       raw do |text|
-        waiting << Thread.new { Zlib.gzip(text, level: 6) }
+        waiting << Thread.new { small(text) }
         yield waiting.shift.value if waiting.size >= 4
       end
 
       waiting.each { yield it.value }
+    end
+
+    def small(text)
+      return Zlib.gzip(text, level: 6) unless @press
+
+      output, status = Open3.capture2(*@press, stdin_data: text, binmode: true)
+      raise Error, "#{@press.first} failed" unless status.success?
+
+      output
+    rescue Errno::ENOENT
+      raise Error, "--trim needs `#{@press.first}`, and it is not here"
     end
 
     def raw

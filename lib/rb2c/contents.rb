@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'rb2c/archive'
 require 'rb2c/ignore'
 
 module RB2C
@@ -41,8 +42,11 @@ module RB2C
       return true unless wanted?(path)
       return true if @ignore.hidden?(path, folder: stat.directory?) || @keep.include?(path)
 
-      made?(path) || !(stat.file? || stat.directory? || stat.symlink?)
+      made?(path) || pack?(path, stat) || !(stat.file? || stat.directory? || stat.symlink?)
     end
+
+    # What rb2c made before, with any name, is never a part of the app.
+    def pack?(path, stat) = stat.file? && stat.executable? && Archive.pack?("#{@app}/#{path}")
 
     def wanted?(path) = @only.nil? || @only.any? { it == path || it.start_with?("#{path}/") }
 

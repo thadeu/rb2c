@@ -7,8 +7,10 @@ rb2c build main.rb
 ./main                 # on a machine without Ruby
 ```
 
-It needs Linux, Ruby 4.0 or newer, and gcc when some methods go to C. On a Mac, it runs [in Docker](install.md#on-a-mac). rb2c reads `main.rb` and
-follows what it requires:
+`rb2c build` alone finds the script of the folder: `main.rb`, `app.rb`, or the only `.rb` that is there. The file gets the name of the folder.
+
+The file is for the machine where you build it, and [for another one](targets.md) with `RB2COS` and `RB2CARCH`. rb2c reads `main.rb` and follows
+what it requires:
 
 | | |
 |---|---|
@@ -17,21 +19,21 @@ follows what it requires:
 | There is a `Gemfile` | all of the folder, and the gems of the `Gemfile` |
 | There is no `Gemfile` | the gems that the code requires by name, and the gems that those need |
 
-It says what it did:
+It prints one line. With `-v`, it says what it did:
 
 ```text
   inside: all of /home/me/blog, because main.rb:3 uses __dir__
 ```
 
 `File.read('data.txt')`, without `__dir__`, reads from the folder where you **run** the program, as in Ruby. So that file does not go in.
-To take all of a folder in any case, use `rb2c build . blog --command main.rb`. When all of the folder goes in, `.rb2cignore` says what stays
+To take all of a folder in any case, use `rb2c build -o blog --command main.rb`. When all of the folder goes in, `.rb2cignore` says what stays
 out.
 
 A gem that is only required with an expression, such as `names.each { require it }`, is not found. Put it in a `Gemfile`.
 
 ### Smaller, with --static
 
-`rb2c build main.rb --static` puts everything in the binary itself, and opens no files on the machine:
+`rb2c build main.rb --static` puts everything in the binary itself, and opens no files on the machine. It is only for Linux:
 
 | | Normal | `--static` |
 |---|---|---|
@@ -43,13 +45,42 @@ A gem that is only required with an expression, such as `names.each { require it
 | Runs on Alpine | yes | no |
 | Needs | Ruby 4.0 or newer | the static Ruby 4.1 of `make runtime` |
 
+### A smaller file, with --trim
+
+`rb2c build --trim` uses xz in the place of gzip, and leaves out what a gem needs only to be installed: the source of its C, its tests and its
+types. The build takes longer, so use it for the last one:
+
+| On a Mac | Normal | `--trim` |
+|---|---|---|
+| A script | 9.6 MB, in 1.2 s | 6.8 MB, in 2.2 s |
+| A new Rails 8.1 app | 35.7 MB, in 3.5 s | 21.2 MB, in 6.9 s |
+
+On Linux, the same script goes from 13.9 MB to 9.7 MB. A gem that reads its own `ext/` while it runs does not work with `--trim`. We know of none.
+
+### Test, with the methods in C
+
+`rb2c test` runs your own tests, with the methods that calculate in C, before you make the file:
+
+```bash
+rb2c test                        # RSpec when there is `spec/`, and if not the tests of `test/`
+rb2c test spec/price_spec.rb     # the arguments are for them
+```
+
+```text
+2 methods in C
+....
+4 examples, 0 failures
+```
+
+When no test loads a file with a method in C, it says which one. Your files do not change: Ruby gets the other text of a file when it loads it. SimpleCov does not count those files.
+
 ## An app with a Gemfile
 
 `rb2c build` of a **folder** makes one file from a whole app, such as a Rails app. The machine that runs it needs no Ruby, no Bundler and no
 gems.
 
 ```bash
-# where the app already runs: Linux, Ruby 4.0 or newer, `bundle install` done, assets built
+# where the app already runs: Ruby 4.0 or newer, `bundle install` done, assets built
 cd shop
 rb2c build                  # makes the file `shop`
 
@@ -62,7 +93,7 @@ export SECRET_KEY_BASE=...
 | | Reads | Makes |
 |---|---|---|
 | `rb2c build` | this folder | a file with the name of the folder |
-| `rb2c build . store` | this folder | `store` |
+| `rb2c build -o store` | this folder | `store` |
 | `rb2c build ../blog` | `../blog` | `blog`, in this folder |
 
 It is not a new way to run Ruby. It is **your CRuby** with your gems, so what works in the app works here too: C extensions, OpenSSL,
@@ -76,7 +107,7 @@ For production with Docker, see [Use with Rails](use-with-rails.md).
 |---|---|
 | Ruby | the `ruby` that is in the `PATH`, with its library |
 | Gems | those of the Gemfile, as they are installed, without the groups `development` and `test` |
-| Libraries | each `.so` that Ruby and the gems need, with the libc. So it also runs on Alpine, and on an older Linux |
+| Libraries | each `.so` that Ruby and the gems need, with the libc. So it also runs on Alpine, and on an older Linux. On a Mac, the libraries of Homebrew, and not the ones of macOS |
 | System | the certificates for HTTPS, and the time zones when the app has the gem `tzinfo`, as Rails does |
 | App | the folder, without what `.rb2cignore` says |
 | C | the methods of the app that calculate, in any `.rb` file, and of the gems of `--gem`. It needs gcc only when there are some |
@@ -84,6 +115,9 @@ For production with Docker, see [Use with Rails](use-with-rails.md).
 `BUNDLE_WITHOUT` changes the groups.
 
 ## What goes in
+
+**The first `build`, `check` or `audit` of an app writes `.rb2cignore`**, with the secrets, the tests and the other things that `rb2c audit` finds,
+and says it. An app is a folder with a `Gemfile` or a `config.ru`. After that, the file is yours, and only `audit --fix` changes it.
 
 **All the folder, and you decide what stays out**, with a `.rb2cignore`. Its rules are those of a `.gitignore`:
 
@@ -94,13 +128,10 @@ For production with Docker, see [Use with Rails](use-with-rails.md).
 !logo.psd
 ```
 
-rb2c does not leave out a secret for you. It prints `secrets inside: .env`, and goes on. The file is not encrypted: who has it can read all
+After the first time, rb2c does not leave out a new secret for you. It prints `secrets inside: .env`, and goes on. The file is not encrypted: who has it can read all
 that is inside. Give a secret to the app as an environment variable, such as `RAILS_MASTER_KEY`.
 
-It also prints `other packs inside: shop-amd64`, when the folder has a file that rb2c made before, with another name. That one makes the new
-file much larger, so put it in `.rb2cignore`.
-
-These never go in: the pack that you are making, its `.data` folder, the folders that the app writes (see below), and a second copy of the
+These never go in: the files that rb2c made before, with any name, the `.data` folder of this one, the folders that the app writes (see below), and a second copy of the
 gems, when they are installed inside the app.
 
 ## Audit
@@ -159,7 +190,7 @@ changes that. The value can be read in the file, so it is not for a secret.
 A folder without `config.ru` is a tool. It has one command, and all the arguments go to it:
 
 ```bash
-rb2c build . mytool --command exe/mytool
+rb2c build -o mytool --command exe/mytool
 ```
 
 `make bin` does this with rb2c itself, and gives `tmp/bin/rb2c`.

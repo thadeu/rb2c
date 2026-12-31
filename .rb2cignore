@@ -1,0 +1,5 @@
+# What stays out of the pack. The rules are those of a .gitignore.
+/.git/
+/.github/
+/.ruby-lsp/
+/spec/

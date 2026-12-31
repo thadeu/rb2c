@@ -20,22 +20,26 @@ RSpec.describe RB2C::Audit do
   def audit(**) = described_class.new(@app, **)
   def found(**) = audit(**).findings.to_h { [it.path, it.line || (it.tip ? :tip : :stop)] }
 
-  it 'finds secrets, what is not for running, and packs of rb2c' do
+  it 'finds secrets, what is not for running, and the data of a pack' do
     write('.env' => 'A=1', '.env.example' => 'A=', 'config/master.key' => 'x', 'spec/fixtures/.env' => 'A=1',
           'keys/private.pem' => '-----BEGIN PRIVATE KEY-----', 'keys/public.pem' => '-----BEGIN PUBLIC KEY-----',
-          'lib/spec/app.rb' => '', 'shop' => "text#{RB2C::Archive::MAGIC}", 'shop.data/versions/1/keep' => '')
+          'lib/spec/app.rb' => '', 'shop.data/versions/1/keep' => '')
 
     expect(found).to eq(
       '.env' => '/.env', 'config/master.key' => '/config/master.key', 'keys/private.pem' => '/keys/private.pem',
-      'spec' => '/spec/', 'shop' => '/shop', 'shop.data' => '/shop.data/'
+      'spec' => '/spec/', 'shop.data' => '/shop.data/'
     )
   end
 
-  it 'does not count the pack that `rb2c build` makes here' do
+  it 'does not count a pack, which never goes into another one' do
     name = File.basename(@app)
-    write(name => "text#{RB2C::Archive::MAGIC}", "#{name}.data/versions/1/keep" => '')
+    write(name => "text#{RB2C::Archive::MAGIC}", 'other' => "\xCF\xFA\xED\xFE__RB2C\0 and more",
+          "#{name}.data/versions/1/keep" => '')
+    File.chmod(0o755, "#{@app}/#{name}", "#{@app}/other")
+    contents = RB2C::Contents.new(@app).each.map { |path, _| path }
 
     expect(found).to eq({})
+    expect(contents).not_to include(name, 'other')
   end
 
   it 'fixes with lines in .rb2cignore, keeps the ones that are there, and then finds nothing' do
@@ -46,6 +50,18 @@ RSpec.describe RB2C::Audit do
     expect(File.read("#{@app}/.rb2cignore")).to eq("docs\n/.env\n/test/\n")
     expect(File.read("#{@app}/.env")).to eq('A=1')
     expect([found, audit.fix(audit.findings)]).to eq([{}, []])
+  end
+
+  it 'writes the first .rb2cignore of an app, and never changes the one that is there' do
+    write('.env' => 'A=1', 'spec/a.rb' => '')
+    expect(audit.first_fix).to eq([])
+
+    write('Gemfile' => '')
+    expect(audit.first_fix).to eq(['/.env', '/spec/'])
+
+    write('config/master.key' => 'x')
+    expect(audit.first_fix).to eq([])
+    expect(File.read("#{@app}/.rb2cignore").lines.drop(1)).to eq(["/.env\n", "/spec/\n"])
   end
 
   it 'says which line does nothing, but not for what git leaves out too' do
@@ -73,7 +89,7 @@ RSpec.describe RB2C::Audit do
     expect(findings.map(&:why)).to match([/the gems are not ready: .*nothing_like_this/])
 
     allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT)
-    expect(audit.findings.map(&:why)).to eq(['the gems are not ready: there is no `ruby` here. Install it first'])
+    expect(audit.findings.map(&:why)).to match([/\Athe gems are not ready: there is no Ruby here.*rb2c build --docker/])
   end
 
   it 'names two gems, and not all of them' do
@@ -81,7 +97,8 @@ RSpec.describe RB2C::Audit do
     text = "ruby survey.rb: failed\n/a/definition.rb:835:in 'Bundler::Definition#materialize': Could not find " \
            "rails-8.1.4, puma-8.2.1, rack-3.2.9, mail-2.9.1 in locally installed gems (Bundler::GemNotFound)\n"
     one = audit
-    allow(one).to receive(:look_at).and_raise(RB2C::Error, text)
+    allow(one).to receive(:run).and_return("4.1.0\n")
+    allow(one).to receive(:run).with('ruby', /survey/, any_args).and_raise(RB2C::Error, text)
 
     expect(one.findings.map(&:why))
       .to eq(['the gems are not ready: rails-8.1.4, puma-8.2.1 and 2 more not found. Run `bundle install`'])
@@ -92,7 +109,7 @@ RSpec.describe RB2C::Audit do
     allow(Open3).to receive(:capture3).and_return(["3.4.9\n", '', instance_double(Process::Status, success?: true)])
 
     expect(audit.findings.map { [it.tip, it.why] })
-      .to eq([[true, 'not checked: a pack needs Ruby 4.0 or newer, and `ruby` here is 3.4.9']])
+      .to match([[true, /\Anot checked: a pack needs Ruby 4.0 or newer, and `ruby` here is 3.4.9/]])
   end
 
   it 'ends with an error only when there is a problem, so a CI can use it' do

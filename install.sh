@@ -4,7 +4,6 @@
 #   curl -fsSL https://raw.githubusercontent.com/thadeu/rb2c/main/install.sh | sh
 #
 # Puts the rb2c of the GitHub release in place, after a check of its sha256.
-# On a Mac, rb2c runs in Docker, because the files that it makes are for Linux.
 #
 # Environment:
 #   RB2C_VERSION      version to install, with or without "v" (default: latest)
@@ -52,8 +51,8 @@ detect_platform() {
 
   case "$(uname -s)" in
     Linux)  PLATFORM="linux-$ARCH" ;;
-    Darwin) PLATFORM=darwin ;;
-    *) fail "unsupported system: $(uname -s) (rb2c is for Linux, and for a Mac with Docker)" ;;
+    Darwin) PLATFORM="darwin-$ARCH" ;;
+    *) fail "unsupported system: $(uname -s) (rb2c is for Linux and for a Mac)" ;;
   esac
 }
 
@@ -126,20 +125,10 @@ pick_install_dir() {
 }
 
 # The new file takes the place of the old one in one step, also when the old one is running.
-install_linux() {
+install_file() {
   cp "$TMP/$NAME/rb2c" "$BIN_DIR/.rb2c.new" || fail "cannot write to $BIN_DIR"
   chmod 0755 "$BIN_DIR/.rb2c.new"
   mv -f "$BIN_DIR/.rb2c.new" "$BIN_DIR/rb2c"
-}
-
-# The command finds the two rb2c for Linux next to itself, so they stay together, and the command is a link.
-install_mac() {
-  SHARE="${XDG_DATA_HOME:-$HOME/.local/share}/rb2c"
-
-  mkdir -p "$SHARE" || fail "cannot create $SHARE"
-  rm -rf "${SHARE:?}/$TAG"
-  cp -R "$TMP/$NAME" "$SHARE/$TAG" || fail "cannot write to $SHARE"
-  ln -sfn "$SHARE/$TAG/rb2c" "$BIN_DIR/rb2c" || fail "cannot write to $BIN_DIR"
 }
 
 next_step() {
@@ -148,11 +137,7 @@ next_step() {
     *) warn "$BIN_DIR is not on your PATH; add it: export PATH=\"$BIN_DIR:\$PATH\"" ;;
   esac
 
-  if [ "$PLATFORM" = darwin ]; then
-    command -v docker >/dev/null 2>&1 || warn "rb2c needs Docker on a Mac: https://docs.docker.com/desktop"
-  else
-    command -v ruby >/dev/null 2>&1 || warn "rb2c needs Ruby 4.0 or newer to build; check and audit work without it"
-  fi
+  command -v ruby >/dev/null 2>&1 || warn "rb2c needs Ruby 4.0 or newer to build; check and audit work without it"
 
   log "try it: rb2c build main.rb"
 }
@@ -171,11 +156,7 @@ main() {
   download_and_verify
   pick_install_dir
 
-  if [ "$PLATFORM" = darwin ]; then
-    install_mac
-  else
-    install_linux
-  fi
+  install_file
 
   ok "installed $BIN_DIR/rb2c ($TAG)"
   next_step

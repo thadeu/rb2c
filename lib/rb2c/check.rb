@@ -14,9 +14,19 @@ module RB2C
     REASONS = 12
     SMALL = 'too small: it is in C only when other C calls it'
 
+    # What audit asks to leave out is not of the app. A template of a generator ends in .rb too, and is not Ruby.
+    def self.ruby_of(folder)
+      Contents.new(folder, keep: Packer::WEB[:keep]).each.filter_map do |path, stat|
+        next unless stat.file? && path.end_with?('.rb') && Audit::WEIGHT.none? { path.start_with?("#{it}/") }
+
+        full = folder == '.' ? path : "#{folder.chomp('/')}/#{path}"
+        full if Prism.parse_file_success?(full)
+      end
+    end
+
     # paths: files, and folders with all the Ruby that `rb2c build` would take.
     def initialize(paths, all: false)
-      @unit = Unit.new(paths.flat_map { File.directory?(it) ? ruby_of(it) : [it] }.uniq)
+      @unit = Unit.new(paths.flat_map { File.directory?(it) ? Check.ruby_of(it) : [it] }.uniq)
       @all = all
     end
 
@@ -30,16 +40,6 @@ module RB2C
 
     def methods = @unit.program.methods
     def short? = @all || methods.size <= MANY
-
-    # What audit asks to leave out is not of the app. A template of a generator ends in .rb too, and is not Ruby.
-    def ruby_of(folder)
-      Contents.new(folder, keep: Packer::WEB[:keep]).each.filter_map do |path, stat|
-        next unless stat.file? && path.end_with?('.rb') && Audit::WEIGHT.none? { path.start_with?("#{it}/") }
-
-        full = folder == '.' ? path : "#{folder.chomp('/')}/#{path}"
-        full if Prism.parse_file_success?(full)
-      end
-    end
 
     def tables(room)
       ready, rest = methods.partition { @unit.entries.key?(it) }

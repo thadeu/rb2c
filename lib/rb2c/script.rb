@@ -8,6 +8,20 @@ module RB2C
     # root: the folder that has them all. name: the file, as it is seen from there. reason: why all of the folder goes.
     attr_reader :root, :name, :reason
 
+    USUAL = ['main.rb', 'app.rb'].freeze
+
+    # The script of a folder, when nobody says which one. A web app has none: it has a command.
+    def self.of(folder)
+      return if File.file?("#{folder}/config.ru")
+
+      names = Dir.children(folder).select { it.end_with?('.rb') && File.file?("#{folder}/#{it}") }.sort
+      found = USUAL.find { names.include?(it) } || (names.first if names.one?)
+      return File.join(*(folder unless folder == '.'), found) if found
+      raise Error, "which one? #{names.first(3).map { "rb2c build #{it}" }.join(', or ')}" if names.any?
+
+      raise Error, 'there is no app here: no config.ru, and no .rb file. For a tool, pass --command exe/tool'
+    end
+
     def initialize(main)
       raise Error, "there is no file #{main}" unless File.file?(main)
 
@@ -30,7 +44,7 @@ module RB2C
     def follow(path)
       return if @found.key?(path)
 
-      @found[path] = path.end_with?('.so') ? nil : Requires.new(path)
+      @found[path] = path.end_with?('.so', '.bundle') ? nil : Requires.new(path)
       @found[path]&.files&.each { follow(it) }
     end
 

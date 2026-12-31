@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your help. You need Docker and make, and nothing else.
+Thank you for your help. You need Docker and make, and nothing else. On a Mac, run `bundle exec rspec` too.
 
 ```bash
 make check                                # specs and RuboCop, as in the CI

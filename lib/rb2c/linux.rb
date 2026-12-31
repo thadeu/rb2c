@@ -1,8 +1,12 @@
 # frozen_string_literal: true
 
 module RB2C
-  # The libraries of the system that a pack takes with it. Then the machine can have another libc, or none.
-  module Libraries
+  # What a pack of Linux takes from the system: its libraries, so the machine can have another libc, or none. The module
+  # Mac has the same methods.
+  module Linux
+    ZONES = '/usr/share/zoneinfo'
+    CERTIFICATES = '/etc/ssl/certs/ca-certificates.crt'
+
     private
 
     def own_files
@@ -44,6 +48,44 @@ module RB2C
       raise Error, "there is no library #{name} here. Install it first" unless line
 
       line[/=> (\S+)/, 1]
+    end
+
+    def system_env
+      list = { 'LANG?' => 'C.UTF-8' }
+      list['SSL_CERT_FILE?'] = '$ROOT/share/certificates.crt' if File.file?("#{@root}/share/certificates.crt")
+
+      list
+    end
+
+    def copy_system
+      copy(CERTIFICATES, "#{@root}/share/certificates.crt") if File.file?(CERTIFICATES)
+
+      # Only TZInfo reads the zones
+      return unless @ruby[:gems].any? { it[:gem] == 'tzinfo' } && File.directory?(ZONES)
+
+      copy(ZONES, "#{@root}/share/zoneinfo")
+      FileUtils.rm_rf(["#{@root}/share/zoneinfo/right", "#{@root}/share/zoneinfo/posix"])
+    end
+
+    def join(output)
+      press = ['xz', '-6', '-c'] if @trim
+      Archive.new(@root, press:).write(output, launcher:, name: File.basename(output), web: @web)
+    end
+
+    # When rb2c is itself a pack, it has one: its `ruby`. Then the machine needs no compiler for it.
+    def launcher
+      ready = "#{ENV.fetch('RB2C_ROOT', nil)}/bin/ruby"
+      return ready if File.file?(ready)
+
+      @launcher ||= "#{File.dirname(@root)}/launcher".tap do |path|
+        base = ['-O2', '-static', '-s', "#{__dir__}/c/launcher.c", '-o', path]
+        cc(*base, '-DRB2C_XZ', '-lz', '-llzma')
+      rescue Error
+        # Without the files of liblzma, only --trim is not possible
+        raise if @trim
+
+        cc(*base, '-lz')
+      end
     end
   end
 end
