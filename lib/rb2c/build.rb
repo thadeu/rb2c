@@ -12,17 +12,18 @@ module RB2C
   class Build
     include Options
 
+    def initialize
+      @start = now
+    end
+
     def build(*args)
       args = [*flags, *args]
       names = platforms(args)
       @given = args - ['--docker']
       options = options(args) { it.parse!(args) }
       @docker = options.delete(:docker)
-      main = args.first || '.'
-      options = configure(options, main)
-      raise Error, Config::MISSING if options[:command].nil? && File.file?("#{main}/config.ru")
-
-      prepare(main, options[:volumes])
+      @script = Script.of(args.first || '.')
+      prepare(@script.root) unless options[:static]
 
       names.empty? ? one(options, args) : together(names, options, args)
     end
@@ -32,10 +33,12 @@ module RB2C
       builder.extension
 
       steps(builder)
-      puts "#{folder}: #{in_c(builder)}, in #{seconds(builder)}"
+      puts "#{folder}: #{in_c(builder)}, in #{seconds}"
     end
 
     private
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     def one(options, args)
       target = @docker ? Target.asked('linux') : Target.asked
@@ -57,9 +60,7 @@ module RB2C
     def job(target, options, args)
       return -> { make(options, *args) } if target.here? && !@docker
 
-      app = args.first || '.'
-      app = File.dirname(app) unless File.directory?(app)
-      linux = Docker.new(target, app, [*args, *options[:output]])
+      linux = Docker.new(target, @script.root, [*args, *options[:output]])
 
       given = options[:output] ? [*@given, '-o', options[:output]] : @given
 
@@ -75,12 +76,11 @@ module RB2C
     # Gives what it says at the end. RB2C_KEEP=folder keeps what goes to the compiler, or into the pack.
     def make(options, main = '.', name = nil)
       output = place(options.delete(:output) || name, File.basename(File.expand_path(main), '.rb'))
-      main = pick(main, options)
 
       Dir.mktmpdir do |folder|
         folder = ENV['RB2C_KEEP'] || folder
 
-        builder = Screen.spin('start', show: ball?) { choose(main, folder, output, options) }
+        builder = Screen.spin('start', show: ball?) { choose(folder, output, options) }
         File.chown(*ENV['RB2C_OWNER'].split(':').map(&:to_i), output) if ENV['RB2C_OWNER']
 
         done(output, builder)
@@ -90,10 +90,8 @@ module RB2C
     # With many targets, there is one ball for all of them.
     def ball? = !@verbose && !@many
 
-    def choose(main, folder, output, options)
-      return pack(main, folder, output, options) if File.directory?(main)
-
-      options[:static] ? static(main, folder, output) : script(main, folder, output, options)
+    def choose(folder, output, options)
+      options[:static] ? static(folder, output) : pack(folder, output, options)
     end
 
     # A folder that is there gets the file, as with `go build -o bin/`.
@@ -106,45 +104,30 @@ module RB2C
       output
     end
 
-    # The script of a folder, or what the person said.
-    def pick(main, options)
-      return main if options[:command] || !File.directory?(main)
+    def static(folder, output)
+      raise Error, "--static needs a #{Script::MAIN}, or the name of a file" unless @script.name
 
-      script = Script.of(main) or return main
-      tell("runs: #{script}")
-
-      script
-    end
-
-    def script(main, folder, output, options)
-      raise Error, '--command is for a folder' if options[:command]
-
-      script = Script.new(main)
-      pack(script.root, folder, output, options.merge(script:))
-    end
-
-    def static(main, folder, output)
-      builder = Builder.new(main, folder)
+      builder = Builder.new("#{@script.root}/#{@script.name}", folder)
       builder.binary(File.expand_path(output))
 
       builder
     end
 
-    def pack(main, folder, output, options)
-      script = options[:script]
-      packer = Packer.new(main, folder, **options.except(:fix, :static))
+    def pack(folder, output, options)
+      packer = Packer.new(@script, folder, **options.except(:fix, :static))
       packer.pack(File.expand_path(output))
 
-      inside(main, script)
+      inside(output)
       tell("made for macOS #{packer.oldest}: an older one may not run it") if packer.oldest
 
       packer
     end
 
-    def inside(main, script)
-      return tell("inside: #{script.files.join(' ')}") if script&.files
+    def inside(output)
+      tell("runs: #{@script.name || "what comes after its name, as in #{File.basename(output)} bin/server"}")
+      return tell("inside: #{@script.files.join(' ')}") if @script.files
 
-      tell("inside: all of #{main}#{", because #{script.reason}" if script}")
+      tell("inside: all of #{@script.root}, because #{@script.reason}")
     end
 
     # One line. The rest is for --verbose.
@@ -152,7 +135,7 @@ module RB2C
       steps(builder)
 
       size = format('%.1f MB', File.size(output) / 1e6)
-      line = Screen.done("#{output}: #{Target.here}, #{size}, #{in_c(builder)}, in #{seconds(builder)}")
+      line = Screen.done("#{output}: #{Target.here}, #{size}, #{in_c(builder)}, in #{seconds}")
       return line if builder.is_a?(Builder)
 
       wrong = { 'secrets inside' => builder.secrets, 'inside, and not needed to run' => builder.extra }
@@ -171,7 +154,8 @@ module RB2C
       warn "  #{text}" if @verbose
     end
 
-    def seconds(builder) = format('%.1f s', builder.times.values.sum)
+    # Some steps run at the same time, so it is not their sum
+    def seconds = format('%.1f s', now - @start)
 
     def in_c(builder)
       size = builder.unit.entries.size

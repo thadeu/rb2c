@@ -18,7 +18,7 @@ module RB2C
 
     def start(args)
       main, *args = own([*flags, *args])
-      command = program(main || '.', args)
+      command = program(Script.of(main || '.'), args)
 
       Dir.mktmpdir do |folder|
         Screen.spin('ruby to C', show: !@verbose) { swap([*@files, *gem_files], folder) }
@@ -59,32 +59,22 @@ module RB2C
       system(outside.merge(variables), *command)
     end
 
-    # Finds the code, and gives the command.
-    def program(main, args)
-      @options = configure(@options, main)
-      return script(main, args) unless File.directory?(main)
-
-      found = Script.of(main) unless @options[:command]
-
-      found ? script(found, args) : app(main, args)
-    end
-
-    # What is not in first.rb is the same as `ruby main.rb`.
-    def script(main, args)
-      script = Script.new(main)
+    # Finds the code, and gives the command. What is not in first.rb is the same as `ruby main.rb`.
+    def program(script, args)
       @root = script.root
-      @files = script.files&.grep(/\.rb\z/)&.map { "#{@root}/#{it}" } || Check.ruby_of(@root)
-      @files |= [File.realpath(main)]
+      return app(args) unless script.name
 
-      [*bundler, 'ruby', "#{__dir__}/first.rb", File.expand_path(main), *args]
+      main = "#{@root}/#{script.name}"
+      @files = script.files&.grep(/\.rb\z/)&.map { "#{@root}/#{it}" } || Check.ruby_of(@root)
+      @files |= [main]
+
+      [*bundler, 'ruby', "#{__dir__}/first.rb", main, *args]
     end
 
-    # As in a pack, the first argument of a web app is a command.
-    def app(folder, args)
-      @root = File.realpath(folder)
-      web = File.file?("#{@root}/config.ru")
-      name, *rest = web && args.any? ? args : [*@options[:command], *args]
-      raise Error, Config::MISSING unless name
+    # As in a pack: without a main.rb, the first argument is a command.
+    def app(args)
+      name, *rest = args
+      raise Error, "there is no #{Script::MAIN} here, so say what to run: rb2c run . bin/server" unless name
       raise Error, "#{name} is not a command. The options of rb2c come before the folder" if name.start_with?('-')
 
       @files = Check.ruby_of(@root)

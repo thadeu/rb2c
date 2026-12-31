@@ -11,6 +11,12 @@ ours = ENV.fetch('RUBYLIB', '').split(':').select { it.start_with?(moved) }
 $LOAD_PATH.shift while ours.include?($LOAD_PATH.first)
 $LOAD_PATH.map! { |path| path.start_with?(built) ? "#{moved}/#{path.delete_prefix(built)}" : path }
 
+# Ract is in every file. It comes last, so the one of a Gemfile wins.
+$LOAD_PATH << "#{__dir__}/ract" if File.directory?("#{__dir__}/ract")
+
+# Rails and Rake start this Ruby again with the path that it says. On Linux, only the one in bin/ finds its libraries.
+RbConfig::CONFIG['bindir'] = "#{__dir__}/bin"
+
 # A small machine has no time zones, and TZInfo only looks for them in the system.
 unless File.directory?('/usr/share/zoneinfo')
   zones = "#{__dir__}/share/zoneinfo"

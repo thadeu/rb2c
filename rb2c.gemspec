@@ -13,7 +13,7 @@ Gem::Specification.new do |spec|
   spec.homepage = 'https://github.com/thadeu/rb2c'
   spec.license = 'MIT'
 
-  spec.required_ruby_version = '>= 4.0'
+  spec.required_ruby_version = '>= 4.1'
 
   spec.metadata['source_code_uri'] = spec.homepage
   spec.metadata['changelog_uri'] = "#{spec.homepage}/blob/main/CHANGELOG.md"
@@ -25,4 +25,5 @@ Gem::Specification.new do |spec|
   spec.require_paths = ['lib']
 
   spec.add_dependency 'prism', '>= 1.0'
+  spec.add_dependency 'ract', '~> 1.1'
 end

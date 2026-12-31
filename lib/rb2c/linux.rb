@@ -69,15 +69,15 @@ module RB2C
 
     def join(output)
       press = ['xz', '-6', '-c'] if @trim
-      Archive.new(@root, press:, others: @in_place).write(output, launcher:, name: File.basename(output), web: @web)
+      Archive.new(@root, press:, others: @in_place).write(output, launcher: @launcher, name: File.basename(output))
     end
 
     # When rb2c is itself a pack, it has one: its `ruby`. Then the machine needs no compiler for it.
-    def launcher
+    def make_launcher
       ready = "#{ENV.fetch('RB2C_ROOT', nil)}/bin/ruby"
       return ready if File.file?(ready)
 
-      @launcher ||= "#{File.dirname(@root)}/launcher".tap do |path|
+      "#{File.dirname(@root)}/launcher".tap do |path|
         base = ['-O2', '-static', '-s', "#{__dir__}/c/launcher.c", '-o', path]
         cc(*base, '-DRB2C_XZ', '-lz', '-llzma')
       rescue Error

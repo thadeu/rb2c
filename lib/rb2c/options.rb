@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'optparse'
-require 'rb2c/config'
+require 'rb2c/audit'
 require 'shellwords'
 
 module RB2C
@@ -17,12 +17,11 @@ module RB2C
 
     # own: how many of the arguments are for rb2c. The others are for the program of `rb2c run`.
     def options(args, own = args.size)
-      options = { libraries: [], gems: [], volumes: [], env: {} }
+      options = { libraries: [], gems: [], env: {} }
 
       parser = OptionParser.new do |one|
         one.require_exact = true
         one.on('-o', '--output FILE') { options[:output] = it }
-        one.on('--command TEXT') { options[:command] = it.split }
         switches(one, options)
         many(one, options)
       end
@@ -54,13 +53,10 @@ module RB2C
       names.uniq
     end
 
-    # With what the app says in its `.rb2c`. A script has none.
-    def configure(options, main) = File.directory?(main) ? Config.new(main).fill(options) : options
-
-    # The first time in an app, `audit --fix` runs by itself. An app has a Gemfile or a config.ru.
-    def prepare(path, volumes = [])
+    # The first time in an app, `audit --fix` runs by itself. An app has a Gemfile.
+    def prepare(path)
       folder = File.directory?(path) ? path : File.dirname(path)
-      added = Audit.new(folder, volumes:).first_fix
+      added = Audit.new(folder).first_fix
       return if added.empty?
 
       more = " and #{added.size - 3} more" if added.size > 3
@@ -80,7 +76,6 @@ module RB2C
     def many(parser, options)
       parser.on('--gem NAME') { options[:gems] << it }
       parser.on('--lib NAME') { options[:libraries] << it }
-      parser.on('--volume FOLDER') { options[:volumes] << it }
       parser.on('--env KEY=VALUE') { options[:env].store(*variable(it)) }
     end
 

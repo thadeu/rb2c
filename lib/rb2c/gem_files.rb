@@ -7,24 +7,30 @@ module RB2C
     UNUSED = ['ext/', 'sig/', 'rbi/', 'test/', 'spec/', 'doc/', 'docs/', 'examples/', 'benchmark/', 'README.md',
               'CHANGELOG.md',].freeze
 
+    # With more, they only wait for the disk
+    GROUPS = 4
+
     private
 
-    # The same folders that `gem install` makes, all in one place.
+    # The same folders that `gem install` makes, all in one place. Gives the files that the archive reads where they
+    # are.
     def copy_gems
       FileUtils.mkdir_p("#{@root}/gems/specifications")
 
-      @ruby[:gems].each do |gem|
-        next if in_app?(gem)
+      gems = @ruby[:gems].reject { in_app?(it) }.uniq { gem_folder(it) }
+      groups = gems.group_by.with_index { |_, index| index % GROUPS }.values
 
-        target = gem_folder(gem)
-        next if File.exist?(target)
+      wait { groups.map { |group| go { group.flat_map { copy_gem(it) } } } }.flatten(1).to_h
+    end
 
-        copy_gem(gem, target)
-        next if gem[:git]
+    def copy_gem(gem)
+      files = put_gem(gem, gem_folder(gem))
+      return files if gem[:git]
 
-        copy(gem[:spec], "#{@root}/gems/specifications/#{File.basename(gem[:spec])}")
-        extensions(gem)
-      end
+      copy(gem[:spec], "#{@root}/gems/specifications/#{File.basename(gem[:spec])}")
+      extensions(gem)
+
+      files
     end
 
     def gem_folder(gem)
@@ -43,7 +49,7 @@ module RB2C
     # A gem of a folder goes with the app, so the folder has to be inside it.
     def in_app?(gem)
       return false unless gem[:path]
-      return true if !@web || gem[:dir].start_with?("#{@app}/")
+      return true if "#{gem[:dir]}/".start_with?("#{@app}/")
 
       raise Error, "#{gem[:name]} is in #{gem[:dir]}, outside the app. Move it into the app, or use it from git"
     end
@@ -56,23 +62,24 @@ module RB2C
       FileUtils.rm_f(["#{target}/gem_make.out", "#{target}/mkmf.log"])
     end
 
-    def copy_gem(gem, target)
+    def put_gem(gem, target)
       out = left_out(gem[:dir])
       names = Dir.glob('**/*', File::FNM_DOTMATCH, base: gem[:dir]).sort.reject do |name|
         name.match?(%r{\Aext/.*\.(o|so|bundle|a)\z}) || out.any? { "#{name}/".start_with?(it) }
       end
 
-      names.each { put("#{gem[:dir]}/#{it}", "#{target}/#{it}", changes: @gems.include?(gem[:gem])) }
+      names.filter_map { put("#{gem[:dir]}/#{it}", "#{target}/#{it}", changes: @gems.include?(gem[:gem])) }
     end
 
     # Ruby files never change, except the ones of `--gem`, so the archive reads them where they are. A gem of icons has
-    # 45,000 of them, and a copy of each one is most of the time of a build.
+    # 45,000 of them, and a copy of each one is most of the time of a build. For those, it gives the name and the place.
     def put(from, to, changes:)
       stat = File.lstat(from)
-      return FileUtils.mkdir_p(to) if stat.directory?
-      return FileUtils.copy_entry(from, to, true) if changes || !stat.file? || !from.end_with?('.rb')
+      return [to.delete_prefix("#{@root}/"), from] if !changes && stat.file? && from.end_with?('.rb')
 
-      @in_place[to.delete_prefix("#{@root}/")] = from
+      stat.directory? ? FileUtils.mkdir_p(to) : FileUtils.copy_entry(from, to, true)
+
+      nil
     end
 
     # Folders: the libraries that a gem brings for other versions of Ruby and, for a small file, what does not run.

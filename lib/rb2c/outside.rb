@@ -8,6 +8,7 @@ module RB2C
   # Runs the programs of the machine. When rb2c is itself a pack, its variables are only for its own Ruby.
   module Outside
     OLDEST = '4.0'
+    Step = Data.define(:name, :time, :value)
     DOCKER = 'use `rb2c build --docker`, that makes a file for Linux'
 
     private
@@ -81,12 +82,20 @@ module RB2C
       "#{names.first(2).join(', ')}#{more} not found. Run `bundle install`"
     end
 
+    # What a part of the build made, and how long it took. It changes nothing, so it can run inside of a `go`.
     def step(name)
       Screen.text = name
       start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      yield
+      value = yield
 
-      @times[name] = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+      Step.new(name, Process.clock_gettime(Process::CLOCK_MONOTONIC) - start, value)
+    end
+
+    # Keeps the time of a step, and gives what it made.
+    def note(step)
+      @times[step.name] = step.time
+
+      step.value
     end
   end
 end

@@ -1,29 +1,17 @@
 # frozen_string_literal: true
 
-# Runs first in a packed app, and decides what the arguments mean.
+# Runs first in a pack, and decides what the arguments mean.
 #
-#   ./app                   the command of the app, such as puma
-#   ./app rails db:migrate  a command of bin/, or of a gem
-#   ./app --env .env        the same, with the variables of a file. RB2C_ENV=.env does it for a tool too
-#   ./tool any arguments    for a tool, all of them go to its only command
+#   ./shop any arguments       with a main.rb, all of them go to it, in the folder of the person
+#   ./shop rails db:migrate    without one, the first is a command of the app or of a gem, in the folder of the app
+#   ./shop --env .env rails s  the same, with the variables of a file. RB2C_ENV=.env does it with a main.rb too
 
 # A gem that is loaded here would win over the version in the Gemfile, so there is no `require` before Bundler.
-kind, *command = File.read("#{__dir__}/command").split("\n")
 app = "#{__dir__}/app"
-web = kind == 'web'
-
-# DATA/versions/ID is this version. What the app writes is in DATA
-data = File.expand_path('../..', __dir__)
-
-File.readlines("#{__dir__}/keep", chomp: true).each do |name|
-  Dir.mkdir("#{data}/#{name}")
-rescue Errno::EEXIST
-  next
-end
-
+name = File.read("#{__dir__}/main")
 variables = ENV.delete('RB2C_ENV')
 
-if web && ARGV.first&.match?(/\A--env(=|\z)/)
+if name.empty? && ARGV.first&.match?(/\A--env(=|\z)/)
   variables = ARGV.shift[/=(.*)/, 1] || ARGV.shift
   abort 'rb2c: --env needs a file, such as .env' if variables.to_s.empty?
 end
@@ -40,26 +28,20 @@ if variables
   end
 end
 
-if web
-  Dir.chdir(app)
+if name.empty?
+  name = ARGV.shift
 
-  command = ARGV.dup unless ARGV.empty?
-  ARGV.replace(command.drop(1))
-end
-
-name = command.first
-file = ["#{app}/#{name}", "#{app}/bin/#{name}"].find { File.file?(it) }
-
-if file.nil? && web
-  require 'bundler/setup'
-
-  file = begin
-    Bundler.rubygems.find_bin_path?(name) if Bundler.rubygems.respond_to?(:find_bin_path?)
-  rescue Gem::Exception
-    nil
+  unless name
+    own = Dir.exist?("#{app}/bin") ? Dir.children("#{app}/bin").sort.map { "bin/#{it}" } : []
+    abort "rb2c: there is no main.rb inside, so say what to run#{": #{own.join(', ')}" if own.any?}"
   end
-  file ||= Gem.loaded_specs.each_value.find { it.executables.include?(name) }&.bin_file(name)
+
+  Dir.chdir(app)
 end
+
+# The `bin/bundle` of an app asks for the version of its Gemfile.lock, and the pack has only its own
+own = name == 'bundle' ? [] : ["#{app}/#{name}", "#{app}/bin/#{name}"]
+file = [*own, "#{__dir__}/bin/#{name}"].find { File.file?(it) }
 
 abort "rb2c: there is no command `#{name}` in this app" unless file
 

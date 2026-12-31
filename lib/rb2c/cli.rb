@@ -74,7 +74,7 @@ module RB2C
     def audit(*args)
       options = options(args) { it.parse!(args) }
       prepare(args.first || '.')
-      audit = Audit.new(args.first || '.', **options.slice(:command, :volumes))
+      audit = Audit.new(args.first || '.')
       found = audit.findings
 
       added = options[:fix] ? audit.fix(found) : []

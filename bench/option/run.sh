@@ -19,7 +19,7 @@ build() {
     cp -r /app/bench/option/rust /tmp/rust && cd /tmp/rust && cargo build -q --release && cp target/release/option /app/tmp/option/rust'
 
   for one in one many web web_kino; do
-    docker run --rm --cpus=4 -v "$APP":/app -w /app option-ruby exe/rb2c build "bench/option/$one.rb" "tmp/option/$one"
+    docker run --rm --cpus=4 -v "$APP":/app -w /app option-ruby packaging/apart.sh "bench/option/$one.rb" "tmp/option/$one"
   done
 }
 

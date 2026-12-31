@@ -11,10 +11,9 @@ module RB2C
     PART = 4 * 1024 * 1024
     TRAILER = 'a32a64Q<Q<Q<a8'
     MAGIC = 'RB2CPACK'
-    WEB = 1
     # The end of the name of a file that is not ready
     UNREADY = '.rb2c-part'
-    XZ = 2
+    XZ = 1
 
     # others: files that are not in the folder: their name in the archive, and where they are.
     def initialize(folder, press: nil, others: {})
@@ -36,7 +35,7 @@ module RB2C
     end
 
     # The launcher, the files, and the trailer that says where they are.
-    def write(output, name:, web:, launcher: nil)
+    def write(output, name:, launcher: nil)
       digest = Digest::SHA256.new
       start = launcher ? File.size(launcher) : 0
       size = 0
@@ -49,7 +48,7 @@ module RB2C
           size += file.write(part)
         end
 
-        what = (web ? WEB : 0) | (@press ? XZ : 0)
+        what = @press ? XZ : 0
         file.write([digest.hexdigest[0, 32], name, start, size, what, MAGIC].pack(TRAILER))
       end
 

@@ -48,7 +48,7 @@ jobs:
       - name: Run the binary where there is no Ruby
         run: |
           mkdir -p tmp
-          docker run --rm -v "$PWD":/app -w /app rb2c-dev exe/rb2c build spec/fixtures/hello/app.rb tmp/hello
+          docker run --rm -v "$PWD":/app -w /app rb2c-dev packaging/apart.sh spec/fixtures/hello/app.rb tmp/hello
           docker run --rm -v "$PWD/tmp":/tmp/app debian:13-slim /tmp/app/hello one two | tee answer.txt
           grep -q '"sum":385' answer.txt
 

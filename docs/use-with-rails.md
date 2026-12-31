@@ -39,22 +39,27 @@ Measured on 2026-12-30, on arm64 with 2 CPUs:
 ## Before you start
 
 - **Ruby 4.0 or newer.** Some old versions of gems have no build for it, so update them first.
-- **A file `.rb2c`**, that goes to git. It says what the app runs, and the folders that it writes. More in
-  [The file `.rb2c`](apps.md#the-file-rb2c).
-
-  ```yaml
-  command: bin/rails server
-  volumes: [storage, log, tmp]
-  ```
-
-- **A database for production** in `config/database.yml`. A new Rails 8.1 app has that line as a comment, and stops without it. For SQLite:
+- **A database for production** in `config/database.yml`. A new Rails 8.1 app has that line as a comment, and stops without it. For SQLite, a
+  variable says the folder:
 
   ```yaml
   production:
     primary:
       <<: *default
-      database: storage/production.sqlite3
+      database: <%= ENV.fetch("STORAGE", "storage") %>/production.sqlite3
   ```
+
+  The databases of Solid Queue, Solid Cache and Solid Cable need the same.
+- **A place for the uploads.** When Active Storage uses the disk, `config/storage.yml` needs the variable too:
+
+  ```yaml
+  local:
+    service: Disk
+    root: <%= ENV.fetch("STORAGE") { Rails.root.join("storage") } %>
+  ```
+
+  Without `STORAGE`, as on your machine, nothing changes. With PostgreSQL and S3, you need none of this. Why:
+  [The data is not of the file](apps.md#the-data-is-not-of-the-file).
 
 - **No secret in the image.** The `.dockerignore` of Rails leaves out `config/master.key` and `.env`. Keep those lines. Who has the file of
   rb2c can read all that is inside.
@@ -77,14 +82,14 @@ This is all of the `Dockerfile`. It takes the place of the one that Rails made:
 ```dockerfile
 FROM debian:13-slim
 
-RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /data/storage
+RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /storage
 COPY shop /usr/local/bin/shop
 
 USER rails
-ENV RAILS_ENV=production RB2C_DATA=/data
-VOLUME /data/storage
+ENV RAILS_ENV=production RB2C_DATA=/data STORAGE=/storage
+VOLUME /storage
 EXPOSE 3000
-CMD ["shop"]
+CMD ["shop", "bin/rails", "server"]
 ```
 
 ```bash
@@ -133,14 +138,14 @@ RUN rb2c build -o /out/shop --lib libvips.so.42
 # The image of production
 FROM debian:13-slim
 
-RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /data/storage
+RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /storage
 COPY --from=build /out/shop /usr/local/bin/shop
 
 USER rails
-ENV RAILS_ENV=production RB2C_DATA=/data
-VOLUME /data/storage
+ENV RAILS_ENV=production RB2C_DATA=/data STORAGE=/storage
+VOLUME /storage
 EXPOSE 3000
-CMD ["shop"]
+CMD ["shop", "bin/rails", "server"]
 ```
 
 ```bash
@@ -168,11 +173,12 @@ It is the same in the two examples:
 |---|---|
 | `RAILS_ENV=production` | the file of rb2c has no environment of its own, as with any Ruby. Without this line, Rails runs in `development` |
 | `RB2C_DATA=/data` | where the file opens. This user has to be able to write there |
-| `VOLUME /data/storage` | what has to stay: SQLite, and the files of Active Storage. `storage` is in the `volumes` of `.rb2c` |
-| `CMD ["shop"]` | runs the `command` of `.rb2c` as the first process, so Puma gets the signals of Docker, and ends well |
+| `STORAGE=/storage`, and `VOLUME /storage` | what has to stay: SQLite, and the files of Active Storage. Docker keeps it, and your `database.yml` reads the variable |
+| `CMD ["shop", "bin/rails", "server"]` | what runs. It is the first process, so Puma gets the signals of Docker, and ends well |
 
-**Give a volume to `/data/storage`, and not to all of `/data`.** The rest of `/data` is the app itself. In a volume, each version would stay
-there for ever.
+**Do not give a volume to `/data`.** It is the app itself, and in a volume each version would stay there for ever.
+
+With [a `main.rb`](apps.md#with-a-mainrb) in the app, the last line can be only `CMD ["shop"]`.
 
 It can also be `alpine`. There, write `adduser -D -u 1000 rails` in place of `useradd --uid 1000 --create-home rails`.
 
@@ -183,7 +189,7 @@ Do this for each new version, before it starts:
 ```bash
 export RAILS_MASTER_KEY=$(cat config/master.key)
 
-docker run --rm -e RAILS_MASTER_KEY -v shop_storage:/data/storage shop shop rails db:prepare
+docker run --rm -e RAILS_MASTER_KEY -v shop_storage:/storage shop shop bin/rails db:prepare
 ```
 
 The first `shop` is the image, and the second one is the command. With PostgreSQL or MySQL, pass `-e DATABASE_URL` too.
@@ -193,7 +199,7 @@ The first `shop` is the image, and the second one is the command. With PostgreSQ
 ```bash
 docker run -d --name shop --restart unless-stopped \
   -e RAILS_MASTER_KEY \
-  -v shop_storage:/data/storage \
+  -v shop_storage:/storage \
   -p 3000:3000 \
   shop
 
@@ -213,40 +219,41 @@ Rails needs a secret key to sign its cookies. It looks for `SECRET_KEY_BASE`, an
 ### With Thruster, and the entrypoint of Rails
 
 The `Dockerfile` of Rails prepares the database when the container starts, and uses Thruster for the cache and the compression of the assets. The
-same line works here. Put it in place of `CMD ["shop"]`:
+same line works here. Put it in place of `CMD`:
 
 ```dockerfile
 ENV HTTP_PORT=8080
 EXPOSE 8080
-CMD ["shop", "docker-entrypoint", "./bin/thrust", "./bin/rails", "server"]
+CMD ["shop", "bin/docker-entrypoint", "./bin/thrust", "./bin/rails", "server"]
 ```
 
-The port is 8080 because this user is not root. This needs `bash`, which Debian has and Alpine does not.
+The port is 8080 because this user is not root. This needs `bash`, which Debian has and Alpine does not. Write `./bin/rails` as
+it is here: the script of Rails looks for those words to prepare the database.
 
 ### With a disk that is only for reading
 
 ```bash
 docker run -d --read-only --tmpfs /tmp --tmpfs /data:exec,uid=1000 \
-  -e RAILS_MASTER_KEY -v shop_storage:/data/storage -p 3000:3000 shop
+  -e RAILS_MASTER_KEY -v shop_storage:/storage -p 3000:3000 shop
 ```
 
 `exec` is necessary, because Ruby runs from there. The 196 MB of the app are then in memory.
 
 ## Commands, jobs and console
 
-Every command of `bin/`, and of the gems, comes after `shop`:
+Every command of `bin/`, and of the gems, comes after `shop`. `bundle exec` works too, as in `shop bundle exec sidekiq`:
 
 ```bash
-docker exec -it shop shop rails console
-docker exec shop shop rails runner 'puts User.count'
-docker exec shop shop rails db:migrate:status
+docker exec -it shop shop bin/rails console
+docker exec shop shop bin/rails runner 'puts User.count'
+docker exec shop shop bin/rails db:migrate:status
 ```
 
 Solid Queue runs in a container of its own, from the same image:
 
 ```bash
 docker run -d --name shop_jobs --restart unless-stopped \
-  -e RAILS_MASTER_KEY -v shop_storage:/data/storage shop shop jobs
+  -e RAILS_MASTER_KEY -v shop_storage:/storage shop shop bin/jobs
 ```
 
 For one small server, `-e SOLID_QUEUE_IN_PUMA=1` runs the jobs inside of Puma, and you need no second container.
@@ -255,19 +262,19 @@ For one small server, `-e SOLID_QUEUE_IN_PUMA=1` runs the jobs inside of Puma, a
 
 ```bash
 docker build -t shop .          # in Example 1, after `rb2c build`
-docker run --rm -e RAILS_MASTER_KEY -v shop_storage:/data/storage shop shop rails db:prepare
+docker run --rm -e RAILS_MASTER_KEY -v shop_storage:/storage shop shop bin/rails db:prepare
 
 docker stop shop && docker rm shop
-docker run -d --name shop --restart unless-stopped -e RAILS_MASTER_KEY -v shop_storage:/data/storage -p 3000:3000 shop
+docker run -d --name shop --restart unless-stopped -e RAILS_MASTER_KEY -v shop_storage:/storage -p 3000:3000 shop
 ```
 
 The volume `shop_storage` keeps the data. `docker stop` lets Puma finish the requests that it has.
 
 When your app writes to another folder, such as `public/uploads`:
 
-1. add `public/uploads` to `volumes`, in `.rb2c`;
-2. add `/data/public /data/public/uploads` to the line of `install -d`, so that the folder belongs to the user;
-3. give a volume to `/data/public/uploads`.
+1. read its place from a variable in your code, as `ENV.fetch('UPLOADS', 'public/uploads')`;
+2. add `/uploads` to the line of `install -d`, so that the folder belongs to the user, and `UPLOADS=/uploads` to `ENV`;
+3. give a volume to `/uploads`.
 
 ## Docker Compose
 
@@ -280,7 +287,7 @@ services:
     environment: &environment
       RAILS_MASTER_KEY: ${RAILS_MASTER_KEY:?}
     volumes: &volumes
-      - storage:/data/storage
+      - storage:/storage
     ports:
       - "3000:3000"
     depends_on:
@@ -290,7 +297,7 @@ services:
   jobs:
     image: shop
     restart: unless-stopped
-    command: ["shop", "jobs"]
+    command: ["shop", "bin/jobs"]
     environment: *environment
     volumes: *volumes
     depends_on:
@@ -299,7 +306,7 @@ services:
 
   prepare:
     image: shop
-    command: ["shop", "rails", "db:prepare"]
+    command: ["shop", "bin/rails", "db:prepare"]
     environment: *environment
     volumes: *volumes
 
@@ -318,11 +325,11 @@ docker compose up -d
 |---|---|
 | `the app asks for its gems of development`, or it runs in `development` | Give `RAILS_ENV=production`. The file has no environment of its own |
 | `No database file specified` | Give a `database:` to production in `config/database.yml` |
-| `this app has a config.ru, so say what it runs`, only in Docker or in the CI | `.rb2c` is not there. Put it in git, and see that `.dockerignore` does not leave it out |
-| The data is not there after a new version | Its folder is not in the `volumes` of `.rb2c`. The old one is in `/data/versions/ID/app` |
+| `there is no main.rb inside, so say what to run` | Give the command: `shop bin/rails server`, or write [a `main.rb`](apps.md#with-a-mainrb) |
+| The data is not there after a new version | The app wrote it in its own folder. Give `STORAGE`, and read it in `config/database.yml`. The old data is in `/data/versions/ID/app` |
 | `Missing secret_key_base` | Give `RAILS_MASTER_KEY` or `SECRET_KEY_BASE`. See [The key of the app](#the-key-of-the-app) |
 | `ActiveSupport::MessageEncryptor::InvalidMessage` | `RAILS_MASTER_KEY` is the key of another app |
-| `Could not find table`, or a page with an error 500 | [Prepare the database](#prepare-the-database): `./shop rails db:prepare` |
+| `Could not find table`, or a page with an error 500 | [Prepare the database](#prepare-the-database): `shop bin/rails db:prepare` |
 | A page with no CSS | `bin/rails assets:precompile` before `rb2c build` |
 | `requires the libvips library` | Use [Example 2](#example-2-an-app-that-needs-more-libraries-such-as-libvips) |
 | `"/shop": not found`, in `docker build` | Run `rb2c build` before `docker build`, and look for `/shop` in `.dockerignore` |
@@ -332,4 +339,4 @@ docker compose up -d
 | `rb2c: there is no command` | It is not in `bin/`, and not in a gem of the `Gemfile` outside of `development` and `test` |
 | `ffmpeg` or `psql` is not found | rb2c does not bring programs. Install them in the last image |
 
-More about the file itself, `.rb2cignore`, `--volume` and `--gem`: [One file from a script or an app](apps.md).
+More about the file itself, `.rb2cignore` and `--gem`: [One file from a script or an app](apps.md).

@@ -12,7 +12,7 @@ module RB2C
       Usage: rb2c <command> [options]
 
       Commands:
-        build     Make one file from this folder, or from a script
+        build     Make one file from a Ruby file, and all that it brings
         run       Run a script or an app with its methods in C
         test      Run your tests with the methods in C
         check     Show which methods go to C, and why the others do not
@@ -26,8 +26,8 @@ module RB2C
         version   Print the version
 
       Examples:
-        rb2c build                               this folder, for this machine
-        rb2c build main.rb -o shop               a script, with another name
+        rb2c build                               the main.rb of this folder
+        rb2c build -o api apps/api/cmd/main.rb   another file, with another name
         RB2COS=linux RB2CARCH=amd64 rb2c build   for another machine
 
       `rb2c help build` shows the options of a command.
@@ -39,12 +39,13 @@ module RB2C
 
         Usage: rb2c build [folder or script] [options]
 
-        With no name, it takes this folder: main.rb, app.rb, or the only
-        script that is there. An app with a config.ru says what it runs in a
-        file .rb2c, that goes to git:
+        It runs the file that you name, from any folder, or the main.rb of a
+        folder. The first Gemfile above it says where the app begins, and then
+        all of the app goes in.
 
-          command: bin/rails server
-          volumes: [storage, log, tmp]
+        An app without a main.rb is built too. Then you say what to run:
+
+          ./shop bin/rails server
 
         Options:
           -o, --output FILE   The name of the file
@@ -55,8 +56,6 @@ module RB2C
           -x                  Show each command that it runs
 
         For an app:
-          --command TEXT      What it runs, instead of the one in .rb2c
-          --volume FOLDER     One more folder that the app writes, as storage
           --env KEY=VALUE     A variable, for when the machine has none
           --gem NAME          A gem that also goes to C
           --lib NAME          A library that a gem opens by itself
@@ -69,10 +68,10 @@ module RB2C
           RB2CFLAGS           Options for each build
           RB2CMAXPROCS        For the file: how many Ractors run at the same time
           RB2C_ENV            For the file: another file with variables, as .env.
-                              An app also takes it as ./shop --env .env
+                              Without a main.rb: ./shop --env .env COMMAND
 
         Examples:
-          rb2c build main.rb -o shop --trim
+          rb2c build -o shop --trim main.rb
           rb2c build -o dist/shop --platform all
       TEXT
 
@@ -81,18 +80,17 @@ module RB2C
 
         Usage: rb2c run [options] [folder or script] [arguments]
 
-        It uses your Ruby and your gems, so it starts at once. An app runs
-        the command of its .rb2c. What comes last is for the program.
+        It uses your Ruby and your gems, so it starts at once. What comes last
+        is for the program. Without a main.rb, it is the command to run.
 
         Options:
-          --command TEXT      What an app runs, instead of the one in .rb2c
           --gem NAME          A gem that also goes to C
           --env FILE          The variables of a file, such as .env
           --env KEY=VALUE     A variable, for when you have none
 
         Examples:
           rb2c run main.rb one two
-          rb2c run . rails console
+          rb2c run . bin/rails console
       TEXT
 
       'test' => <<~TEXT,
@@ -122,14 +120,12 @@ module RB2C
       TEXT
 
       'audit' => <<~TEXT,
-        Find what should not go in the file: secrets, tests, a wrong command.
+        Find what should not go in the file: secrets, tests, a database.
 
         Usage: rb2c audit [folder] [options]
 
         Options:
           --fix               Write what stays out in .rb2cignore
-          --command TEXT      The command that `rb2c build` will get
-          --volume FOLDER     The folder that `rb2c build` will get
 
         The first `build`, `check` or `audit` of an app does the --fix by itself.
       TEXT

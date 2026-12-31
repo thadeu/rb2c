@@ -36,8 +36,11 @@ gems = specs.reject { it.respond_to?(:default_gem?) && it.default_gem? }.map do 
   git = bundled && spec.source.is_a?(Bundler::Source::Git)
   path = bundled && !git && spec.source.is_a?(Bundler::Source::Path)
 
-  { name: spec.full_name, gem: spec.name, dir: spec.full_gem_path, base: spec.base_dir, spec: spec.loaded_from,
-    ext: spec.extension_dir, commands: spec.executables, git:, path:, }
+  # The app has its real path too, so it is clear if a gem is inside of it
+  dir = path ? File.realpath(spec.full_gem_path) : spec.full_gem_path
+
+  { name: spec.full_name, gem: spec.name, dir:, base: spec.base_dir, spec: spec.loaded_from,
+    ext: spec.extension_dir, git:, path:, }
 end
 
 puts JSON.generate(
@@ -54,5 +57,6 @@ puts JSON.generate(
   platform: Gem::Platform.local.to_s,
   headers: config.values_at('rubyhdrdir', 'rubyarchhdrdir'),
   without: bundled ? Bundler.settings[:without].join(':') : nil,
+  commands: specs.flat_map { |spec| spec.executables.map { [it, spec.name] } }.reverse.to_h,
   gems:
 )

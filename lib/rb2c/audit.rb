@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'json'
-require 'rb2c/config'
 require 'rb2c/contents'
 require 'rb2c/outside'
 require 'rb2c/secrets'
@@ -23,18 +22,15 @@ module RB2C
               'vendor/bundle', 'log', 'tmp',].freeze
     LARGE = 10_000_000
 
-    def initialize(app, command: nil, volumes: [])
+    def initialize(app)
       @app = File.expand_path(app)
       raise Error, "there is no folder #{app}" unless File.directory?(@app)
-
-      @web = File.file?("#{@app}/config.ru")
-      @command, @volumes = Config.new(@app).fill(command:, volumes:).values_at(:command, :volumes)
     end
 
     def findings
-      @contents = Contents.new(@app, volumes: @volumes)
+      @contents = Contents.new(@app)
 
-      [*files, *lines, *start, *ruby]
+      [*files, *lines, *ruby]
     end
 
     # Adds the lines to the end, where they win over the ones before.
@@ -54,9 +50,9 @@ module RB2C
     # What a new app needs before its first build. It never changes a file that is there.
     def first_fix
       return [] if File.exist?("#{@app}/#{Contents::FILE}")
-      return [] unless ['Gemfile', 'config.ru'].any? { File.file?("#{@app}/#{it}") }
+      return [] unless File.file?("#{@app}/Gemfile")
 
-      @contents = Contents.new(@app, volumes: @volumes)
+      @contents = Contents.new(@app)
       fix(files)
     rescue Errno::EACCES, Errno::EROFS
       []
@@ -105,21 +101,6 @@ module RB2C
 
         Finding.tip(Contents::FILE, "nothing is like `#{rule.line}`")
       end
-    end
-
-    def start
-      if @command.nil?
-        return @web ? [Finding.stop(Config::FILE, 'say there what this app runs, as in `command: puma`')] : []
-      end
-
-      there?(@command.first) ? [] : [Finding.stop(@command.first, 'the command is not in this app')]
-    end
-
-    # Without the gems, the command can be of one of them.
-    def there?(name)
-      return true if ["#{@app}/#{name}", "#{@app}/bin/#{name}"].any? { File.file?(it) }
-
-      @web && (survey.nil? || survey[:gems].any? { it[:commands].include?(name) })
     end
 
     def ruby

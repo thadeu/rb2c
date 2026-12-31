@@ -88,14 +88,14 @@ module RB2C
     def join(output)
       work = File.dirname(@root)
       press = ['compression_tool', '-encode', '-a', 'lzma'] if @trim
-      Archive.new(@root, press:, others: @in_place).write("#{work}/pack", name: File.basename(output), web: @web)
+      Archive.new(@root, press:, others: @in_place).write("#{work}/pack", name: File.basename(output))
       cc("#{work}/launcher.o", '-lz', '-lcompression', '-o', "#{output}#{Archive::UNREADY}",
          '-sectcreate', '__RB2C', '__pack', "#{work}/pack")
 
       File.rename("#{output}#{Archive::UNREADY}", output)
     end
 
-    def launcher
+    def make_launcher
       work = File.dirname(@root)
       cc('-O2', '-DRB2C_XZ', '-c', "#{__dir__}/c/launcher.c", '-o', "#{work}/launcher.o")
       cc("#{work}/launcher.o", '-lz', '-lcompression', '-o', "#{work}/launcher")

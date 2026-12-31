@@ -6,10 +6,9 @@ require 'open3'
 require 'rb2c/archive'
 require 'rb2c/audit'
 require 'rb2c/builder'
-require 'rb2c/config'
+require 'rb2c/commands'
 require 'rb2c/contents'
 require 'rb2c/gem_files'
-require 'rb2c/volumes'
 require 'rb2c/linux'
 require 'rb2c/mac'
 require 'rb2c/outside'
@@ -18,15 +17,18 @@ require 'rb2c/ruby_files'
 require 'rb2c/script'
 require 'rb2c/secrets'
 require 'rb2c/target'
+require 'rb2c/tasks'
 require 'rb2c/unit'
 
 module RB2C
   # Makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries and the app.
   # It uses the Ruby and the gems that are installed, so it runs where the app already runs.
   class Packer
+    include Commands
     include GemFiles
     include Outside
     include RubyFiles
+    include Tasks
     include(Target.here.os == 'darwin' ? Mac : Linux)
 
     # secrets: paths that went in, and can be there by mistake. oldest: the macOS that the file is for.
@@ -34,51 +36,55 @@ module RB2C
 
     # libraries: names of libraries that a gem opens by itself, such as libvips.so.42. No file says that it needs them.
     # gems: names of gems that also go to C. The others stay as they are.
-    # volumes: folders that the app writes, such as public/uploads. env: variables for when the machine has none.
-    # script: a Script, which is a tool, also in the folder of a web app. trim: a smaller file, in more time.
-    def initialize(app, folder, command: nil, script: nil, **more)
-      @app = File.expand_path(app)
+    # env: variables for when the machine has none. trim: a smaller file, in more time.
+    def initialize(script, folder, libraries: [], gems: [], **more)
+      @script = script
+      @app = script.root
       @work = folder
       @root = "#{folder}/root"
-      @only = script&.files
-      @trim = more[:trim]
-      @in_place = {}
-      @web = script.nil? && File.file?("#{@app}/config.ru")
-      @command = script ? [script.name] : command
-      settle(more)
-      @times = {}
-      @secrets = []
 
-      raise Error, Config::MISSING unless @command
+      @libraries = libraries
+      @gems = gems
+      @trim = more[:trim]
+
+      # A pack never says if it runs in production or in development. The machine does, or its own --env
+      @env = more[:env] || {}
+
+      @times = {}
     end
 
     def pack(output)
       FileUtils.mkdir_p(@root)
 
-      step('survey') { @ruby = survey }
-      step('ruby') { copy_ruby }
-      step('gems') { copy_gems }
-      step('app') { copy_app(output) }
-      step('ruby to C') { compile }
-      step('libraries') { copy_libraries }
-      step('settings') { write_settings }
+      @ruby = note step('survey') { survey }
 
-      step(@trim ? 'xz' : 'gzip') { join(output) }
+      copy_all(output)
+
+      note step('ruby to C') { compile }
+      note step('libraries') { copy_libraries }
+      note step('settings') { write_settings }
+
+      note step(@trim ? 'xz' : 'gzip') { join(output) }
     end
 
-    # The folders that went in, and that only a developer needs. A volume is a link.
-    def extra
-      Audit::WEIGHT.select { |name| File.directory?("#{@root}/app/#{name}") && !File.symlink?("#{@root}/app/#{name}") }
-    end
+    # The folders that went in, and that only a developer needs.
+    def extra = Audit::WEIGHT.select { File.directory?("#{@root}/app/#{it}") }
 
     private
 
-    def settle(more)
-      @libraries, @gems = more.values_at(:libraries, :gems).map { it || [] }
-      @volumes = Volumes.new(@app, more[:volumes] || [])
+    # None of them needs what another one makes.
+    def copy_all(output)
+      Screen.text = 'ruby, gems and app'
 
-      # A pack never says if it runs in production or in development. The machine does, or its own --env
-      @env = more[:env] || {}
+      steps = wait {[
+        go { step('ruby') { copy_ruby } },
+        go { step('gems') { copy_gems } },
+        go { step('app') { copy_app(output) } },
+        go { step('launcher') { make_launcher } },
+      ]}
+
+      ruby, gems, @secrets, @launcher = steps.map { note(it) }
+      @in_place = ruby.merge(gems)
     end
 
     def survey
@@ -87,10 +93,10 @@ module RB2C
 
     # What the code requires, when there is no Gemfile to say it.
     def required
-      contents = Contents.new(@app, volumes: @volumes.paths, only: @only)
+      contents = Contents.new(@app, only: @script.files)
       files = contents.each.filter_map { |path, stat| path if stat.file? }
 
-      files.select { it.end_with?('.rb') || it == @command.first }
+      files.select { it.end_with?('.rb') || it == @script.name }
            .flat_map { Requires.new("#{@app}/#{it}").names }.uniq
     end
 
@@ -99,33 +105,25 @@ module RB2C
       FileUtils.cp_r(from, to, preserve: true)
     end
 
+    # Gives the secrets that went in.
     def copy_app(output)
       FileUtils.mkdir_p("#{@root}/app")
 
-      made = [output, "#{output}.data", @work]
+      made = [output, @work]
 
       # The gems have their own place in the pack, also when they are installed inside the app
       gems = @ruby[:gems].reject { it[:path] }.map { it[:base] }.uniq
+      secrets = []
 
-      Contents.new(@app, volumes: @volumes.paths, made: made + gems, only: @only).each do |path, stat|
+      Contents.new(@app, made: made + gems, only: @script.files).each do |path, stat|
         target = "#{@root}/app/#{path}"
         next FileUtils.mkdir_p(target) if stat.directory?
 
-        @secrets << path if stat.file? && Secrets.secret?(@app, path)
+        secrets << path if stat.file? && Secrets.secret?(@app, path)
         FileUtils.copy_entry("#{@app}/#{path}", target, true)
       end
 
-      @volumes.link("#{@root}/app")
-      find_command
-    end
-
-    # A pack that cannot start is not worth its time.
-    def find_command
-      name = @command.first
-      return if ["#{@root}/app/#{name}", "#{@root}/app/bin/#{name}"].any? { File.file?(it) }
-      return if @web && @ruby[:gems].any? { it[:commands].include?(name) }
-
-      raise Error, "there is no command `#{name}` in this app"
+      secrets
     end
 
     # The methods of the app, and of the gems of `--gem`, that calculate. An app without them does not need gcc.
@@ -139,7 +137,7 @@ module RB2C
 
     # A template of a generator ends in .rb too, and is not Ruby.
     def code
-      gems = @ruby[:gems].select { it[:path] }.map { "#{gem_folder(it)}/" }
+      gems = @ruby[:gems].select { it[:path] && it[:dir] != @app }.map { "#{gem_folder(it)}/" }
       own = Dir["#{@root}/app/**/*.rb"].reject { |path| gems.any? { path.start_with?(it) } }
 
       (own | @gems.flat_map { gem_code(it) }).select { File.file?(it) && Prism.parse_file_success?(it) }
@@ -155,21 +153,21 @@ module RB2C
 
     def write_settings
       ['start', 'preload', 'env_file'].each { FileUtils.cp("#{__dir__}/#{it}.rb", "#{@root}/#{it}.rb") }
-      copy(launcher, "#{@root}/bin/ruby")
+      copy(@launcher, "#{@root}/bin/ruby")
+      write_commands
       copy_system
 
-      File.write("#{@root}/command", [@web ? 'web' : 'tool', *@command].join("\n"))
-      File.write("#{@root}/keep", @volumes.folders.join("\n"))
+      File.write("#{@root}/main", @script.name.to_s)
       File.write("#{@root}/prefix", @ruby[:prefix])
       File.write("#{@root}/env", env.map { |key, value| "#{key}=#{value}\n" }.join)
     end
 
     def env
       library = "$ROOT/ruby/lib/ruby/#{@ruby[:api]}"
-      list = { 'RUBYLIB:' => "#{library}:#{library}/#{@ruby[:arch]}", 'RUBYOPT-' => '-r$ROOT/preload.rb',
-               'GEM_HOME' => '$ROOT/gems', 'GEM_PATH' => '$ROOT/gems', }.merge(system_env)
+      list = { 'PATH+' => '$ROOT/bin', 'RUBYLIB:' => "#{library}:#{library}/#{@ruby[:arch]}",
+               'RUBYOPT-' => '-r$ROOT/preload.rb',
+               'BUNDLER_SETUP!' => '', 'GEM_HOME' => '$ROOT/gems', 'GEM_PATH' => '$ROOT/gems', }.merge(system_env)
       list.merge!(bundle) if File.file?("#{@root}/app/Gemfile")
-      list['PATH+'] = '$ROOT/bin' if @web
 
       list.merge(@env.transform_keys { "#{it}?" })
     end

@@ -7,7 +7,16 @@ rb2c build main.rb
 ./main                 # on a machine without Ruby
 ```
 
-`rb2c build` alone finds the script of the folder: `main.rb`, `app.rb`, or the only `.rb` that is there. The file gets the name of the folder.
+The file that starts can have any name, and be in any folder, as with `go build`:
+
+| | Starts with | Makes |
+|---|---|---|
+| `rb2c build tools/import.rb` | `tools/import.rb` | `import` |
+| `rb2c build -o api apps/api/cmd/main.rb` | that file | `api` |
+| `rb2c build -o api apps/api/cmd` | the `main.rb` of that folder | `api` |
+| `rb2c build` | the `main.rb` of this folder | a file with the name of the folder |
+
+All the arguments go to it, and it runs in the folder where you are: `./api one two` is `ruby main.rb one two`.
 
 The file is for the machine where you build it, and [for another one](targets.md) with `RB2COS` and `RB2CARCH`. rb2c reads `main.rb` and follows
 what it requires:
@@ -16,7 +25,7 @@ what it requires:
 |---|---|
 | The code only requires files | `main.rb` and those files go in, and nothing else of the folder |
 | The code uses its folder: `__dir__`, `__FILE__`, `load`, or a `require` with an expression | **all of the folder** goes in, with the assets |
-| There is a `Gemfile` | all of the folder, and the gems of the `Gemfile` |
+| There is a `Gemfile`, in its folder or above it | all of the folder of that `Gemfile`, and its gems |
 | There is no `Gemfile` | the gems that the code requires by name, and the gems that those need |
 
 It prints one line. With `-v`, it says what it did:
@@ -26,8 +35,7 @@ It prints one line. With `-v`, it says what it did:
 ```
 
 `File.read('data.txt')`, without `__dir__`, reads from the folder where you **run** the program, as in Ruby. So that file does not go in.
-To take all of a folder in any case, use `rb2c build -o blog --command main.rb`. When all of the folder goes in, `.rb2cignore` says what stays
-out.
+To have it inside, read it with `"#{__dir__}/data.txt"`. When all of the folder goes in, `.rb2cignore` says what stays out.
 
 A gem that is only required with an expression, such as `names.each { require it }`, is not found. Put it in a `Gemfile`.
 
@@ -63,8 +71,8 @@ On Linux, the same script goes from 13.9 MB to 9.7 MB. A gem that reads its own 
 
 ```bash
 rb2c run main.rb one two          # what comes after the script is for the script
-rb2c run                          # an app: the command of its .rb2c
-rb2c run . rails console          # another command of the app
+rb2c run one two                  # the main.rb of this folder
+rb2c run . bin/rails console      # an app without a main.rb: a command of it
 ```
 
 It runs in your folder, with the database that you use there.
@@ -88,56 +96,87 @@ When no test loads a file with a method in C, it says which one. Your files do n
 
 ## An app with a Gemfile
 
-`rb2c build` of a **folder** makes one file from a whole app, such as a Rails app. The machine that runs it needs no Ruby, no Bundler and no
-gems.
+`rb2c build` also makes one file from a whole app, such as a Rails app. The machine that runs it needs no Ruby, no Bundler and no gems.
 
 ```bash
 # where the app already runs: Ruby 4.0 or newer, `bundle install` done, assets built
 cd shop
-rb2c build                  # makes the file `shop`. It needs a file .rb2c, see below
+rb2c build                  # makes the file `shop`
 
 # on a machine without Ruby
 export RAILS_ENV=production SECRET_KEY_BASE=...
-./shop rails db:prepare
-./shop                      # the command of .rb2c
+./shop bin/rails db:prepare
+./shop bin/rails server
 ```
-
-| | Reads | Makes |
-|---|---|---|
-| `rb2c build` | this folder | a file with the name of the folder |
-| `rb2c build -o store` | this folder | `store` |
-| `rb2c build ../blog` | `../blog` | `blog`, in this folder |
 
 It is not a new way to run Ruby. It is **your CRuby** with your gems, so what works in the app works here too: C extensions, OpenSSL,
 YAML, Zeitwerk, views, credentials and YJIT.
 
 For production with Docker, see [Use with Rails](use-with-rails.md).
 
-## The file `.rb2c`
+### Without a main.rb
 
-A script needs no settings. An app with a `config.ru` does, because each framework starts in its own way, and rb2c does not guess:
-
-```yaml
-command: bin/rails server
-volumes: [storage, log, tmp]
-```
-
-| | |
-|---|---|
-| `command` | what the file runs, in one line. It is a file of the app, or a command of a gem: `puma` for Sinatra, Roda or Hanami |
-| `volumes` | the folders that the app writes, as the volumes of Docker. They are next to the file, in `shop.data`, and a new version finds them. What you have in them now does not go in |
-
-**A folder that is not in `volumes` starts again with each version.** So say there the one of a SQLite database, and the one of the uploads.
-
-**It goes to git**, as the `Gemfile` does. So the CI has it after `git clone`, and a `Dockerfile` after `COPY . .`. It has no secrets and no
-variables: these come from the machine, or from [a file](#commands). `rb2c build`, `run`, `check` and `audit` read it. With no file, the options
-say the same. They also win over it, and `--volume` adds to its folders:
+The file is ready, but it starts nothing by itself. The first argument is a command of the app, or of a gem, and it runs in the folder of the
+app:
 
 ```bash
-rb2c build --command puma --volume storage
+./shop bin/rails console
+./shop rake -T
+./shop puma -p 3000
+./shop bundle exec sidekiq -C config/sidekiq.yml
+./shop                      # says which commands there are in bin/
 ```
 
-Without the two, the build stops and says what to write. A tool can have a `.rb2c` too, with `command: exe/tool`.
+### With a main.rb
+
+Write one to start the app with only `./shop`:
+
+```ruby
+# main.rb
+Dir.chdir(__dir__)
+ARGV.replace(['bin/rails', 'server']) if ARGV.empty?
+
+exec(*ARGV)
+```
+
+It gets all the arguments, so this one also does `./shop bin/rails db:migrate`. It does the same with `ruby main.rb`. For Sinatra, Hanami or a
+job, write the command of it: `['bundle', 'exec', 'puma']`.
+
+`__dir__` is the folder of the app. Without the `chdir`, the program runs in the folder of the person, as a command line tool needs.
+
+In a file of rb2c, `ruby`, `bundle` and the commands of the gems are first in the `PATH`. So `exec`, `system` and `spawn` start the ones that are
+inside, and never the ones of the machine.
+
+### The data is not of the file
+
+As a program of Go, the file does not know which folders your app writes. **Each version opens in its own folder, so what the app writes inside
+of its own folder is not there in the next version.** In production, say where the data is with a variable, and Docker keeps that folder:
+
+```yaml
+# config/database.yml
+database: <%= ENV.fetch("STORAGE", "storage") %>/production.sqlite3
+```
+
+PostgreSQL, MySQL and S3 need nothing. The uploads of the users need the same as SQLite.
+
+## Ract is inside
+
+[Ract](https://github.com/thadeu/ract) is in every file of rb2c, with no `Gemfile` and nothing to install: Go in Ruby, with `go`, chans and wait
+groups. Nothing loads it before you ask:
+
+```ruby
+# main.rb
+require 'ract'
+
+def prime?(number) = number > 1 && (2..Integer.sqrt(number)).none? { |divisor| (number % divisor).zero? }
+
+tasks = (0..3).map { |part| Ract.go { (1..50_000).count { |n| prime?(part * 50_000 + n) } } }
+
+puts Ract.all(tasks).sum    # 17984
+```
+
+The methods in C work inside of a `go` too. When your `Gemfile` has Ract, the file has that version, and not the one of rb2c. It needs an app with
+Ruby 4.1 or newer. With Ruby 4.0, everything else works, and `require 'ract'` does not find it.
 
 ## What is inside
 
@@ -146,6 +185,7 @@ Without the two, the build stops and says what to write. A tool can have a `.rb2
 | Ruby | the `ruby` that is in the `PATH`, with its library |
 | Gems | those of the Gemfile, as they are installed. `BUNDLE_WITHOUT` leaves out groups, see below |
 | Libraries | each `.so` that Ruby and the gems need, with the libc. So it also runs on Alpine, and on an older Linux. On a Mac, the libraries of Homebrew, and not the ones of macOS |
+| Ract | the one of rb2c, or the one of your `Gemfile`. It is about 40 KB |
 | System | the certificates for HTTPS, and the time zones when the app has the gem `tzinfo`, as Rails does |
 | App | the folder, without what `.rb2cignore` says |
 | C | the methods of the app that calculate, in any `.rb` file, and of the gems of `--gem`. It needs gcc only when there are some |
@@ -162,7 +202,7 @@ The file is smaller, and then it does not run in `development`. The setting of `
 ## What goes in
 
 **The first `build`, `check` or `audit` of an app writes `.rb2cignore`**, with the secrets, the tests and the other things that `rb2c audit` finds,
-and says it. An app is a folder with a `Gemfile` or a `config.ru`. After that, the file is yours, and only `audit --fix` changes it.
+and says it. An app is a folder with a `Gemfile`. After that, the file is yours, and only `audit --fix` changes it.
 
 **All the folder, and you decide what stays out**, with a `.rb2cignore`. Its rules are those of a `.gitignore`:
 
@@ -176,8 +216,8 @@ and says it. An app is a folder with a `Gemfile` or a `config.ru`. After that, t
 After the first time, rb2c does not leave out a new secret for you. It prints `secrets inside: .env`, and goes on. It says the same of a folder that only a developer needs, such as `log`. The file is not encrypted: who has it can read all
 that is inside. Give a secret to the app as an environment variable, such as `RAILS_MASTER_KEY`.
 
-These never go in: the files that rb2c made before, with any name, their `.data` folders, the folders that the app writes (see below), and a second copy of the
-gems, when they are installed inside the app.
+These never go in: the files that rb2c made before, with any name, the folders where they opened, and a second copy of the gems, when they are
+installed inside the app.
 
 ## Audit
 
@@ -189,18 +229,18 @@ rb2c audit --fix    # adds the lines to .rb2cignore, and changes nothing else
 ```text
   fix  .env: a secret, and who has the pack can read it
   fix  spec: the app does not need it to run (1.1 MB)
-  you  bin/shop: the command is not in this app
+  you  Gemfile: the gems are not ready: puma-8.2.1 not found. Run `bundle install`
   tip  .rb2cignore: nothing is like `dcos`
 ```
 
 | | |
 |---|---|
 | `fix` | `--fix` can do it: a secret, a SQLite database that git leaves out, a folder that is only for a developer, an old pack |
-| `you` | only you can do it: a `.rb2c` that is not there, a wrong command, gems that are not installed |
+| `you` | only you can do it: gems that are not installed |
 | `tip` | not an error: a line that does nothing, a file of more than 10 MB |
 
 It ends with 1 when there is a `fix` or a `you`, so a CI can use it. It knows a secret by its name, or by the text of a `.pem`. It cannot
-find one inside of your code. It reads `.rb2c` too. When the build has `--command` or `--volume`, give it the same.
+find one inside of your code.
 
 ## The first run
 
@@ -209,30 +249,23 @@ next ones start as fast as the app does without rb2c.
 
 | | |
 |---|---|
-| A web app (it has a `config.ru`) | `./shop.data`, in the current folder |
-| A tool | `~/.cache/rb2c/NAME` |
+| Usually | `~/.cache/rb2c/NAME` |
 | `RB2C_DATA=/data` | there |
+| There is no home where it can write | `/tmp/rb2c-USER/NAME` |
 
-The `volumes` are there too, so **do not delete it between two versions**. In Docker, give each one a volume of Docker.
-
-Each version of the app has its own folder in `versions/`, and rb2c does not delete the old ones, because one can still be running.
+Each version has its own folder in `versions/`, and rb2c does not delete the old ones, because one can still be running. You can delete them
+when nothing runs: the next start opens the files again.
 
 The folder cannot be on a disk that is mounted with `noexec`.
 
-## Commands
-
-```bash
-./shop rails console        # a command of bin/
-./shop rake -T              # or of a gem
-```
+## Variables
 
 **A file with variables**, such as `.env`, is for when you try the file on your own machine:
 
 ```bash
-./shop --env .env                 # an app
-./shop --env .env rails console   # an app, with one of its commands
-RB2C_ENV=.env ./tool one two      # also for a tool, whose arguments are all its own
-rb2c run --env .env               # with no file
+RB2C_ENV=.env ./shop                  # any file of rb2c
+./shop --env .env bin/rails server    # one without a main.rb. With it, all the arguments are for the main.rb
+rb2c run --env .env                   # with no file
 ```
 
 What the machine already has comes first, so in Kubernetes or in Docker nothing changes. The values are never inside the pack. It reads
@@ -241,15 +274,7 @@ What the machine already has comes first, so in Kubernetes or in Docker nothing 
 `rb2c build --env KEY=value` gives a variable for when the machine has none, and **it is inside the pack**, so it is not for a secret.
 
 **A pack has no environment of its own**, as a program of Go. It does not set `RAILS_ENV` or `RACK_ENV`, so without them Rails and Rack run in
-`development`. The machine says it, or your `.env`: `RAILS_ENV=production ./shop`.
-
-A folder without `config.ru` is a tool. It has one command, and all the arguments go to it:
-
-```bash
-rb2c build -o mytool --command exe/mytool
-```
-
-`make bin` does this with rb2c itself, and gives `tmp/bin/rb2c`.
+`development`. The machine says it, or your `.env`: `RAILS_ENV=production ./shop bin/rails server`.
 
 ## Gems in C
 

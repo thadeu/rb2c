@@ -18,9 +18,19 @@ The first version, an experiment.
   one for another Linux, with Docker.
 - The options and the variables of Go: `-o`, `-C`, `-v`, `-x`, `rb2c run`, `rb2c env`, `rb2c tool dist list`, `RB2CFLAGS` and `RB2CMAXPROCS`.
 - `rb2c build` prints one line, and a ball turns while it works. `-v` prints each step.
-- `./shop --env .env` and `rb2c run --env .env` take the variables of a file. `RB2C_ENV=.env` does it for every pack.
-- An app with a `config.ru` says what it runs, and the folders that it writes, in a file `.rb2c`. rb2c knows nothing of Rails any more, so Sinatra
-  and Hanami work in the same way. `--command` and `--volume` do it without the file.
+- `RB2C_ENV=.env ./shop` and `rb2c run --env .env` take the variables of a file. Without a `main.rb`, `./shop --env .env COMMAND` does too.
+- `rb2c build` is as `go build`: it gets the file that starts, from any folder, or takes the `main.rb` of a folder. The first `Gemfile` above it
+  says where the app begins. There is no `.rb2c`, no `--command`, no `--volume` and no rule for a `config.ru`: rb2c knows nothing of a framework,
+  or of the folders of the data.
+- An app without a `main.rb` is built too, and then the first argument is what it runs: `./shop bin/rails server`.
+- `ruby`, `bundle` and the commands of the gems are in the `PATH` of a file, so `bundle exec`, and `exec` or `system` in the app, start the ones
+  that are inside.
+- Every file opens in `~/.cache/rb2c`, or in `RB2C_DATA`.
+- [Ract](https://github.com/thadeu/ract) is in every file, for `require 'ract'`. The version of a `Gemfile` wins.
+- rb2c needs Ract, so the gem needs Ruby 4.1. The apps can still have Ruby 4.0.
+- The build copies Ruby, the gems and the app at the same time, each one in a `go`. For a Rails app on a Mac it takes 2.2 s, and not 2.8 s.
+- A file that starts from a `bundle exec` does not load the Bundler of the machine.
+- With a home that is a link, a gem of Ruby could take the place of the one of the app.
 - `rb2c audit` finds a SQLite database that git leaves out, and `log` and `tmp`.
 - A pack has no environment of its own: it does not set `RAILS_ENV` or `RACK_ENV`, and has the gems of all the groups. `BUNDLE_WITHOUT` leaves
   some out.
@@ -34,23 +44,21 @@ The first version, an experiment.
 - `rb2c test` runs the tests of an app with its methods in C.
 - The first `build`, `check` or `audit` of an app writes `.rb2cignore`.
 - `rb2c help build`, and a shorter `rb2c help`.
-- A file that rb2c made before, and its `.data` folder, never go into a new one.
+- A file that rb2c made before, and the folder where it opened, never go into a new one.
 - `install.sh`, for Linux and for a Mac, and a formula of Homebrew.
 - `rb2c build --static` makes a smaller binary, with a static CRuby inside.
 - `rb2c build folder` makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries of the system and the app.
-  `--command` picks what it runs, and `--lib` adds a library that a gem opens by itself.
+  `--lib` adds a library that a gem opens by itself.
 - **All the folder goes into the pack, and `.rb2cignore` says what stays out**, with the rules of a `.gitignore`. rb2c leaves nothing out by
   itself any more, also no secret: it only prints the ones that are inside.
 - `rb2c build -o out/shop` makes the folder `out` when it is not there.
 - `docs/use-with-rails.md`: a Rails app in production, with Docker.
 - `rb2c build` and `rb2c audit`, with nothing after them, take the folder where they run. The file gets the name of the folder.
-  Without a `config.ru`, it runs `main.rb`, `app.rb`, or the only script.
-- `rb2c audit` finds secrets, folders that are only for a developer, old packs and a wrong command. `--fix` writes `.rb2cignore`.
-- `--volume public/uploads` for more folders that the app writes, and `--env KEY=value`.
+- `rb2c audit` finds secrets, and folders that are only for a developer. `--fix` writes `.rb2cignore`.
+- `--env KEY=value` for a variable that the machine may not have.
 - The methods in any `.rb` file of the app can be C, and not only those of `app`, `lib`, `bin` and `exe`. A template that is not Ruby does
   not stop the build.
 - A pack does not take the last pack and its data with it, which made each build larger.
-- The build says when the command is not there. Before, only the pack said it.
 - `# rb2c: ruby` over a method keeps it in Ruby.
 - `make fuzz` writes random methods, calls them with good and bad arguments, and compares the answers of Ruby and of C.
 - A minus before a negative float, `-(-1.5)`, gave C that gcc did not accept, and the build stopped.

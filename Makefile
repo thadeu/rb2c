@@ -19,23 +19,17 @@ runtime: ## Build the image with the static CRuby (once, about three minutes)
 
 build: runtime ## Make a Linux binary: make build APP=app.rb OUT=tmp/app
 	@mkdir -p $(dir $(OUT))
-	$(DOCKER) exe/rb2c build $(APP) $(OUT)
+	$(DOCKER) packaging/apart.sh $(APP) $(OUT)
 
 # rb2c builds itself, with the Ruby of an image for Linux, and with the Ruby of this machine for a Mac.
 RUBY := ruby:4.1
 BIN ?= tmp/bin
-COPY = rm -rf $(BIN)/work && mkdir -p $(BIN)/work && cp -R exe lib $(BIN)/work/
-SELF = build $(BIN)/work -o $(BIN)/rb2c --command exe/rb2c
 
 bin: ## Make rb2c itself one file, for this machine: tmp/bin/rb2c
-	@$(COPY)
-	ruby exe/rb2c $(SELF)
-	@rm -rf $(BIN)/work
+	packaging/self.sh $(BIN)/rb2c
 
 bin-linux: ## The same for a Linux: make bin-linux ARCH=amd64
-	@$(COPY)
-	docker run --rm --cpus=$(CPUS) --platform linux/$(ARCH) -v "$(CURDIR)":/app -w /app $(RUBY) ruby exe/rb2c $(SELF)
-	@rm -rf $(BIN)/work
+	docker run --rm --cpus=$(CPUS) --platform linux/$(ARCH) -v "$(CURDIR)":/app -w /app $(RUBY) sh -c 'gem install --silent --no-document ract && packaging/self.sh $(BIN)/rb2c'
 
 dist: ## Make the files of a release in tmp/dist: the two of Linux, and the one of this machine
 	$(MAKE) bin-linux ARCH=arm64 BIN=tmp/dist/linux-arm64

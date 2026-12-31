@@ -15,12 +15,12 @@ RSpec.describe 'rb2c' do
 
   it 'takes the folder where it runs, and its name' do
     Dir.mktmpdir do |folder|
-      FileUtils.mkdir_p("#{folder}/shop/exe")
-      File.write("#{folder}/shop/exe/tool", "puts 'it works'")
+      FileUtils.mkdir_p("#{folder}/shop")
+      File.write("#{folder}/shop/main.rb", "puts 'it works'")
 
       runs = [['audit'], ['build'], ['build', '.'], ['build', '-o', 'other']].map do |args|
         Bundler.with_unbundled_env do
-          Open3.capture2e(RbConfig.ruby, Helpers::EXE, *args, '--command', 'exe/tool', chdir: "#{folder}/shop")
+          Open3.capture2e(RbConfig.ruby, Helpers::EXE, *args, chdir: "#{folder}/shop")
         end
       end
 
@@ -30,39 +30,19 @@ RSpec.describe 'rb2c' do
     end
   end
 
-  # What `rb2c build` says in a folder with these files.
-  def build(*names)
-    Dir.mktmpdir do |folder|
-      FileUtils.mkdir_p("#{folder}/shop/lib")
-      ['lib/other.rb', *names].each { File.write("#{folder}/shop/#{it}", "puts '#{it}'") }
-
-      output, status = Bundler.with_unbundled_env do
-        Open3.capture2e(RbConfig.ruby, Helpers::EXE, 'build', '-v', chdir: "#{folder}/shop")
-      end
-      return output unless status.success?
-
-      "#{output[/runs: .*/]} -> #{Open3.capture2e({ 'HOME' => folder }, "#{folder}/shop/shop").first}"
-    end
-  end
-
-  it 'finds the script of a folder' do
-    expect(build('hello.rb')).to eq("runs: hello.rb -> hello.rb\n")
-    expect(build('app.rb', 'hello.rb')).to eq("runs: app.rb -> app.rb\n")
-    expect(build('app.rb', 'main.rb')).to eq("runs: main.rb -> main.rb\n")
-  end
-
-  it 'says what to do when it cannot know what to run' do
-    expect(build('one.rb', 'two.rb')).to eq("rb2c: which one? rb2c build one.rb, or rb2c build two.rb\n")
-    expect(build).to start_with('rb2c: there is no app here')
-    expect(build('config.ru')).to include('say what it runs', 'command: puma', 'volumes: [storage')
-  end
-
   describe 'the words of Go' do
     around do |example|
       Dir.mktmpdir do |folder|
         @folder = File.realpath(folder)
         File.write("#{@folder}/main.rb", "puts ARGV.inspect\nexit 3")
         example.run
+      end
+    end
+
+    def write(files)
+      files.each do |path, text|
+        FileUtils.mkdir_p(File.dirname("#{@folder}/#{path}"))
+        File.write("#{@folder}/#{path}", text)
       end
     end
 
@@ -91,45 +71,35 @@ RSpec.describe 'rb2c' do
       expect(go('run', 'main.rb').first).to eq("285\nnil\ntrue\n#{@folder.inspect}\n\"data\\n\"\n")
     end
 
-    # An app that has its command in bin/, and one with an option that Go has too.
-    it 'runs a command of an app, and gives it all its arguments' do
-      Dir.mkdir("#{@folder}/bin")
-      File.write("#{@folder}/config.ru", '')
-      File.write("#{@folder}/bin/rails", 'p [Dir.pwd, *ARGV]')
-      File.write("#{@folder}/bin/hello", "#!/bin/sh\necho hello $1")
+    it 'runs a command of an app without a main.rb, and gives it all its arguments' do
+      File.delete("#{@folder}/main.rb")
+      write('Gemfile' => '', 'bin/rails' => 'p [Dir.pwd, *ARGV]', 'bin/hello' => "#!/bin/sh\necho hello $1")
       File.chmod(0o755, "#{@folder}/bin/hello")
 
-      expect(go('run').first).to include('say what it runs')
-      File.write("#{@folder}/.rb2c", "command: bin/rails server\n")
-
-      expect(go('run').first).to eq("#{[@folder, 'server'].inspect}\n")
-      expect(go('run', '--command', 'bin/rails test').first).to eq("#{[@folder, 'test'].inspect}\n")
-      expect(go('run', '.', 'rails', 'server', '-p', '1').first).to eq("#{[@folder, 'server', '-p', '1'].inspect}\n")
+      expect(go('run').first).to eq("rb2c: there is no main.rb here, so say what to run: rb2c run . bin/server\n")
+      expect(go('run', '.', 'bin/rails', 'server', '-p', '1').first)
+        .to eq("#{[@folder, 'server', '-p', '1'].inspect}\n")
       expect(go('run', '.', 'hello', 'you').first).to eq("hello you\n")
     end
 
-    it 'builds an app with what its .rb2c says, and keeps its volumes in the next version' do
-      { 'config.ru' => '', '.rb2c' => "command: bin/count\nvolumes: [storage]\n", 'storage/mine' => '',
-        'bin/count' => "File.write('storage/runs', 'x', mode: 'a')\np Dir['storage/*'], File.size('storage/runs')", }
-        .each do |path, text|
-          FileUtils.mkdir_p(File.dirname("#{@folder}/#{path}"))
-          File.write("#{@folder}/#{path}", text)
-        end
+    it 'builds a file of any folder, and takes the app of the Gemfile above it' do
+      write('Gemfile' => '', 'apps/api/cmd/main.rb' => "require_relative '../../../lib/name'\nputs NAME, ARGV",
+            'apps/api/cmd/other.rb' => 'puts 2', 'lib/name.rb' => 'NAME = :api', '.rb2cignore' => '')
+      runs = ['apps/api/cmd/main.rb', 'apps/api/cmd', 'apps/api/cmd/other.rb'].map do |path|
+        expect(go('build', '-v', '-o', 'api', path).first).to include("inside: all of #{@folder}, because it has a Gem")
 
-      Dir.mkdir("#{@folder}/log")
-      File.write("#{@folder}/.rb2cignore", '')
-
-      runs = Array.new(2) do |version|
-        File.write("#{@folder}/version", version)
-        expect(go('build', '-o', 'shop').first.lines.drop(1).join).to eq(<<~TEXT)
-          \s inside, and not needed to run: log
-          \s `rb2c audit --fix` leaves them out
-        TEXT
-
-        Open3.capture2e({ 'HOME' => @folder }, "#{@folder}/shop", chdir: @folder).first
+        Open3.capture2e({ 'HOME' => @folder }, "#{@folder}/api", 'x').first
       end
 
-      expect(runs).to eq([1, 2].map { "[\"storage/runs\"]\n#{it}\n" })
+      expect(runs).to eq(["api\nx\n", "api\nx\n", "2\n"])
+      expect(go('run', 'apps/api/cmd/main.rb', 'y').first).to eq("api\ny\n")
+    end
+
+    it 'says which file to pass, when a folder has nothing that starts' do
+      File.rename("#{@folder}/main.rb", "#{@folder}/shop.rb")
+
+      expect(go('build').first)
+        .to eq("rb2c: there is no main.rb here, and no Gemfile. Pass a file, as in: rb2c build shop.rb\n")
     end
 
     it 'gives run the variables of a file, and never puts them in the file of build' do
@@ -143,9 +113,10 @@ RSpec.describe 'rb2c' do
     end
 
     it 'says at once that run makes no file' do
-      File.write("#{@folder}/config.ru", '')
-
       expect(go('run', '-o', 'x').first).to eq("rb2c: run makes no file. For one: rb2c build -o NAME\n")
+
+      File.delete("#{@folder}/main.rb")
+      write('Gemfile' => '')
       expect(go('run', '.', '-o', 'x').first).to start_with('rb2c: -o is not a command')
     end
 

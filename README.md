@@ -89,26 +89,44 @@ rb2c build app.rb         # makes the file `app`
 The methods that calculate are in C, and what the script requires is inside: other files, gems and Ruby. More in
 [A script](docs/apps.md#a-script).
 
+### A program in any folder
+
+As with Go, `build` gets the file that starts, and it can be in any folder:
+
+```bash
+rb2c build -o api apps/api/cmd/main.rb
+./api
+```
+
+With no name, it takes the `main.rb` of this folder. The first `Gemfile` above the file says where the app begins, as a `go.mod`, and all of the
+app goes in.
+
 ### A Rails app
 
 ```bash
 cd shop
 
-cat > .rb2c <<END
-command: bin/rails server
-volumes: [storage, log, tmp]
-END
-
 rb2c test                 # your tests, with the methods in C
 rb2c build                # makes the file `shop`: Ruby, the gems, the libraries and the app
 
 export RAILS_ENV=production
-./shop rails db:prepare
-./shop                    # bin/rails server
+./shop bin/rails db:prepare
+./shop bin/rails server
+./shop bundle exec sidekiq
 ```
 
-`.rb2c` says what the app runs, and the folders that it writes. It goes to git. Sinatra, Hanami and any other app with a `config.ru` have their own,
-as `command: puma`. The file has no environment of its own, as a program of Go. The variables come from the machine, or from a file: `./shop --env .env`.
+To start it with only `./shop`, write a `main.rb`. It is normal Ruby, and rb2c does not need to know your framework:
+
+```ruby
+# main.rb
+Dir.chdir(__dir__)
+ARGV.replace(['bin/rails', 'server']) if ARGV.empty?
+
+exec(*ARGV)
+```
+
+The file is only a program: it has no environment of its own, and it does not know where your data is. The variables come from the machine, and the
+place of the data too, as in any app of production.
 
 It is your CRuby with your gems, so views, credentials, jobs, C extensions and YJIT work as before. More in
 [An app with a Gemfile](docs/apps.md#an-app-with-a-gemfile).
@@ -133,6 +151,19 @@ The image is a small Debian and one file. For a new Rails 8.1 app:
 | Image on the disk | 747 MB | **253 MB** |
 
 The `Dockerfile`, the database, jobs, Compose and a new version, step by step: **[Use with Rails](docs/use-with-rails.md)**.
+
+### In parallel
+
+[Ract](https://github.com/thadeu/ract) is inside of every file, so `go` is there with nothing to install:
+
+```ruby
+require 'ract'
+
+tasks = 4.times.map { |part| Ract.go { heavy(part) } }
+p Ract.all(tasks)
+```
+
+rb2c uses it too: it copies Ruby, the gems and the app in a `go` for each one. More in [Ract is inside](docs/apps.md#ract-is-inside).
 
 ## Is it for you?
 
@@ -228,11 +259,11 @@ A `--static` binary has CRuby inside, and no gems. That part is built once, in a
 
 | Command | What it does |
 |---|---|
-| `rb2c build main.rb` | One file from a script, and what it requires |
-| `rb2c build` | One file from this folder, with its name: a Rails app, `main.rb`, `app.rb`, or the only script. It prints one line, and `-v` prints all |
+| `rb2c build cmd/main.rb` | One file from a Ruby file in any folder, and what it brings: its app, or the files that it requires |
+| `rb2c build` | The same with the `main.rb` of this folder. An app without one says what to run later: `./shop bin/rails server`. It prints one line, and `-v` prints all |
 | `rb2c test` | Runs your RSpec or Minitest with the methods in C, to see that nothing changes |
 | `rb2c run main.rb` | Runs a script, or an app, with its methods in C and your Ruby. It makes no file, so it starts at once |
-| `rb2c audit` | Says what is wrong before the build: secrets, folders for developers, a wrong command. `--fix` writes `.rb2cignore`, and the first build of an app does it by itself |
+| `rb2c audit` | Says what is wrong before the build: secrets, a database, folders for developers. `--fix` writes `.rb2cignore`, and the first build of an app does it by itself |
 | `rb2c check` | Shows which methods of this folder go to C, and why the others stay in Ruby. `rb2c check file.rb` looks at one file |
 | `rb2c ext app.rb folder` | Only the C, as an extension for the Ruby that you have. Nothing is packed |
 | `rb2c c file.rb` | Prints the C |
@@ -247,9 +278,7 @@ The most useful options of `build`:
 | `--platform all` | a file for each system that this machine can make, at the same time. Or a list: `linux/amd64,linux/arm64` |
 | `--gem chunky_png` | this gem also goes to C |
 | `--lib libvips.so.42` | a library that a gem opens by itself |
-| `--volume public/uploads` | one more folder that the app writes, with those of `.rb2c` |
-| `--env KEY=value` | a variable for when the machine has none. For a `.env`, it is the file that takes it: `./shop --env .env` |
-| `--command exe/tool` | what the file runs, in place of the one of `.rb2c` |
+| `--env KEY=value` | a variable for when the machine has none. A `.env` is for the file that you made: `RB2C_ENV=.env ./shop` |
 
 ## How it works
 
@@ -300,7 +329,7 @@ You need Docker. The repository has to be the current folder, and the app has to
 | `make methods APP=app.rb` | which methods go to C, and why the others do not |
 | `make c APP=app.rb` | prints the C |
 
-With Ruby 4.0 or newer, `exe/rb2c` works without Docker, except `build --static`. On a Mac, `bundle exec rspec` runs the specs of the Mac.
+With Ruby 4.1 or newer, and `bundle install`, `exe/rb2c` works without Docker, except `build --static`. On a Mac, `bundle exec rspec` runs the specs of the Mac.
 
 The methods in C can run in many Ractors at the same time, so they also work inside the `go` of [Ract](https://github.com/thadeu/ract).
 

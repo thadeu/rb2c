@@ -42,10 +42,10 @@ ENV BUNDLE_GEMFILE=/gems/Gemfile
 
 FROM ruby:4.0 AS oldest
 
-COPY Gemfile rb2c.gemspec /gems/
-COPY lib/rb2c/version.rb /gems/lib/rb2c/version.rb
-
-RUN cd /gems && bundle install --quiet
+# As in `rb2c build --docker` with an image of Ruby 4.0: rb2c runs from its folder, and there is no Ract
+RUN mkdir /gems && cd /gems \
+    && printf "source 'https://rubygems.org'\ngem 'prism'\ngem 'rake'\ngem 'rspec'\n" > Gemfile \
+    && bundle install --quiet
 
 ENV BUNDLE_GEMFILE=/gems/Gemfile
 WORKDIR /app

@@ -3,6 +3,7 @@
 require 'fileutils'
 require 'rb2c/outside'
 require 'rb2c/target'
+require 'rb2c/tasks'
 require 'rb2c/unit'
 
 module RB2C
@@ -38,9 +39,7 @@ module RB2C
     def extension
       compile_ruby([@main, *relatives(@main)])
 
-      step('gcc') do
-        shared("#{@folder}/rb2c_app", *headers, "#{@folder}/app.c")
-      end
+      note step('gcc') { shared("#{@folder}/rb2c_app", *headers, "#{@folder}/app.c") }
 
       @unit.program.files.each_key { |path| copy(path) }
     end
@@ -51,13 +50,12 @@ module RB2C
       raise Error, "--static needs the Ruby of `make runtime`, in #{RUNTIME}" unless File.directory?("#{RUNTIME}/src")
 
       own = [@main, *relatives(@main)]
-      libraries = nil
+      libraries = note step('find libraries') { library_files(own) }
 
-      step('find libraries') { libraries = library_files(own) }
       compile_ruby([*own, *libraries.keys])
-      step('bytecode') { embed(own, libraries) }
-      step('gcc') { link(output) }
-      step('strip') { run('strip', output) }
+      note step('bytecode') { embed(own, libraries) }
+      note step('gcc') { link(output) }
+      note step('strip') { run('strip', output) }
     end
 
     private
@@ -65,11 +63,7 @@ module RB2C
     def gcc(*) = cc(*FLAGS, *GCC, *)
 
     def compile_ruby(paths)
-      step('ruby to C') do
-        @unit = Unit.new(paths)
-
-        File.write("#{@folder}/app.c", @unit.c_code)
-      end
+      @unit = note step('ruby to C') { Unit.new(paths).tap { File.write("#{@folder}/app.c", it.c_code) } }
     end
 
     # A file of the app, as it is seen from the main one.
@@ -113,8 +107,8 @@ module RB2C
 
     def ruby = "#{RUNTIME}/ruby/bin/ruby"
 
-    # RB2C_LIB=folder:folder has the libraries that are not in the standard library.
-    def include_flags = ENV.fetch('RB2C_LIB', '').split(':').map { "-I#{it}" }
+    # RB2C_LIB=folder:folder has the libraries that are not in the standard library. Ract is always there.
+    def include_flags = [*ENV.fetch('RB2C_LIB', '').split(':'), *Tasks::RACT].map { "-I#{it}" }
 
     def embed(own, libraries)
       files = own.to_h { |path| [path, "/rb2c/app/#{inside(path)}"] }.merge(libraries)

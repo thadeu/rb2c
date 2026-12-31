@@ -2,7 +2,8 @@ AllCops:
   SuggestExtensions: false
   DisabledByDefault: false
   NewCops: enable
-  TargetRubyVersion: 4.0
+  # The code also has to run on Ruby 4.0, in Docker. `make oldest` checks it
+  TargetRubyVersion: 4.1
   Exclude:
     - 'vendor/**/*'
     - 'tmp/**/*'
@@ -112,6 +113,11 @@ Naming/PredicateMethod:
   Exclude:
     - 'spec/**/*'
     - 'bench/**/*'
+
+# This gem goes into the packs of Ruby 4.0 too
+Gemspec/RequiredRubyVersion:
+  Exclude:
+    - 'spec/fixtures/**/*'
 
 # `n`, `a` and `cr` are the names of math.
 Naming/MethodParameterName:

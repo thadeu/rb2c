@@ -38,11 +38,10 @@
 #define PATH_SIZE 4096
 #define ROOM (1 << 20)
 
-/* what: WEB, and XZ */
+/* what: XZ, or 0 */
 struct trailer { char id[32], name[64]; uint64_t start, size, what; char magic[8]; };
 
-#define WEB 1
-#define XZ 2
+#define XZ 1
 
 struct source {
   FILE *file;
@@ -525,7 +524,6 @@ static void data_folder(const struct trailer *t, char *out)
 
   if (asked && asked[0] == '/') join(out, "%s", asked);
   else if (asked && asked[0]) join(out, "%s/%s", here, asked);
-  else if (t->what & WEB) join(out, "%s/%s.data", here, t->name);
   else if (cache && cache[0] == '/') join(out, "%s/rb2c/%s", cache, t->name);
   else if (home && home[0] == '/' && access(home, W_OK) == 0) join(out, "%s/.cache/rb2c/%s", home, t->name);
   else join(out, "/tmp/rb2c-%d/%s", (int)getuid(), t->name);
@@ -728,7 +726,7 @@ static bool find_pack(FILE *file, struct trailer *t, long *begin)
 
 int main(int argc, char **argv)
 {
-  char me[PATH_SIZE], data[PATH_SIZE], root[PATH_SIZE];
+  char me[PATH_SIZE], data[PATH_SIZE], root[PATH_SIZE], real[PATH_SIZE];
   struct trailer t;
   long begin;
   FILE *file;
@@ -755,5 +753,9 @@ int main(int argc, char **argv)
   }
 
   fclose(file);
-  run(root, "start.rb", argc, argv);
+
+  /* Ruby compares paths, so a home that is a link has to have one name */
+  if (!realpath(root, real)) stop("cannot read %s: %s", root, strerror(errno));
+
+  run(real, "start.rb", argc, argv);
 }

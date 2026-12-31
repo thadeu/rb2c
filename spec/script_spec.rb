@@ -103,6 +103,20 @@ RSpec.describe 'rb2c build of a script' do
     expect { script }.to raise_error(RB2C::Error, /own folder/)
   end
 
+  it 'finds the Gemfile above it, but not the one of the home' do
+    write('cmd/api/main.rb' => "require_relative '../../a'", 'a.rb' => '', 'Gemfile' => '')
+    expect(script('cmd/api/main.rb')).to have_attributes(root: "#{@folder}/blog", name: 'cmd/api/main.rb', files: nil)
+
+    stub_const('ENV', { 'HOME' => "#{@folder}/blog" })
+    expect(script('cmd/api/main.rb')).to have_attributes(name: 'cmd/api/main.rb', files: ['cmd/api/main.rb', 'a.rb'])
+  end
+
+  it 'says that a file is outside of the folder of the Gemfile' do
+    write('api/main.rb' => "require_relative '../a'", 'a.rb' => '', 'api/Gemfile' => '')
+
+    expect { script('api/main.rb') }.to raise_error(RB2C::Error, %r{blog/a.rb is outside of .*blog/api, the folder of})
+  end
+
   it 'reads files that require each other once' do
     write('main.rb' => "require_relative 'a'", 'a.rb' => "require_relative 'main'\nrequire_relative 'missing'")
 

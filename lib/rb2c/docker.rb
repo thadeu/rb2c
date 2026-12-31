@@ -2,6 +2,7 @@
 
 require 'rb2c/outside'
 require 'rb2c/target'
+require 'rb2c/tasks'
 
 module RB2C
   # Makes a file for a Linux that is not this machine: the same rb2c, with the Ruby of an image.
@@ -18,7 +19,7 @@ module RB2C
         (cd "$RB2C_APP" && { bundle check >/dev/null 2>&1 || bundle install >&2; }) || exit 1
       fi
 
-      exec ruby /rb2c/exe/rb2c build "$@"
+      exec ruby -I /ract /rb2c/exe/rb2c build "$@"
     SH
 
     # app: the folder of the app. paths: what the person wrote.
@@ -61,6 +62,7 @@ module RB2C
     # An image of yours has its gems in its own place. A gem in C is only for one version of Ruby.
     def volumes
       list = ["rb2c-cache-#{@target.arch}:/root/.cache", "#{@here}:#{@here}", "#{HOME}:/rb2c:ro"]
+      list << "#{Tasks::RACT}:/ract:ro" if Tasks::RACT
       list << "rb2c-gems-#{version}-#{@target.arch}:/usr/local/bundle" unless ENV['RB2C_IMAGE']
 
       ['-w', @here, *list.flat_map { ['-v', it] }]

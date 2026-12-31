@@ -4,19 +4,18 @@ require 'rb2c/archive'
 require 'rb2c/ignore'
 
 module RB2C
-  # What of an app goes into its pack: all of it, without what `.rb2cignore` says, what the app writes, and what this
-  # build makes. The packer and the audit both ask here, so they cannot disagree.
+  # What of an app goes into its pack: all of it, without what `.rb2cignore` says, and what this build makes. The packer
+  # and the audit both ask here, so they cannot disagree.
   class Contents
     FILE = '.rb2cignore'
 
     attr_reader :app, :ignore
 
-    # volumes: folders that the app writes. made: paths of this build, such as the pack from the last time.
+    # made: paths of this build, such as the pack from the last time.
     # only: the files of a script, when it does not need the others.
-    def initialize(app, volumes: [], made: [], only: nil)
+    def initialize(app, made: [], only: nil)
       @app = app
       @ignore = Ignore.of("#{app}/#{FILE}")
-      @volumes = volumes
       @made = made
       @only = only
     end
@@ -43,14 +42,14 @@ module RB2C
     # A socket or a pipe is of a program that runs now.
     def out?(path, stat)
       return true unless wanted?(path)
-      return true if @ignore.hidden?(path, folder: stat.directory?) || @volumes.include?(path)
+      return true if @ignore.hidden?(path, folder: stat.directory?)
 
       made?(path) || pack?(path, stat) || !(stat.file? || stat.directory? || stat.symlink?)
     end
 
-    # What rb2c made before, with any name, is never a part of the app. Its data can also have a database.
+    # What rb2c made before, with any name, is never a part of the app. RB2C_DATA can put its files there too.
     def pack?(path, stat)
-      return path.end_with?('.data') && Dir["#{@app}/#{path}/versions/*/keep"].any? if stat.directory?
+      return Dir["#{@app}/#{path}/versions/*/preload.rb"].any? if stat.directory?
 
       stat.file? && stat.executable? && Archive.pack?("#{@app}/#{path}")
     end

@@ -17,6 +17,8 @@ this repository, a person or an agent. Read [docs/how-it-works.md](docs/how-it-w
   `audit.rb`, and only when it has no false alarms.
 - **Random methods too.** What the compiler learns goes also to `fuzz/grammar.txt`. A seed that finds a wrong answer becomes a case in
   `spec/fixtures/cases/`, because the next change of the grammar makes another program of it.
+- **A file is only a program,** as with `go build`. rb2c knows nothing of a framework, of a command, of an environment or of the folders of the
+  data. A `main.rb`, the machine and Docker do.
 - **No types to write.** rb2c has to work with the Ruby that people already have.
 - **Honest numbers.** The README says where it does not help. Keep it so.
 
@@ -27,7 +29,7 @@ make check                      # specs and RuboCop, both have to pass
 make test
 make c APP=file.rb              # the C of a file
 make methods APP=file.rb        # which methods go to C, and why the others stay in Ruby
-make oldest                     # the specs on Ruby 4.0. No `if` for a version: write for 4.0 and newer
+make oldest                     # the specs on Ruby 4.0. No `if` for a version, except in `tasks.rb`
 make bench                      # against Ruby, YJIT, Rust and Go
 make shell                      # inside, for one spec: bundle exec rspec spec/unit_spec.rb
 ```
@@ -40,7 +42,7 @@ of the C needs the two.
 
 - `lib/rb2c/`: `program` (reads), `unit` (picks), `kinds` (types to try), `arguments` (defaults and keywords),
   `compiler` + `numbers` + `branches` + `loops` + `lists` + `strings` (write the C), `builder` (gcc, the extension, and `--static`),
-  `packer` (one file of a script or an app), `script` + `requires` (what a script needs), `contents` + `ignore` + `volumes` (what goes in),
+  `packer` (one file of a script or an app), `script` + `requires` (the file that starts, and what it needs), `contents` + `ignore` (what goes in), `commands` (the programs of a pack),
   `linux`, `mac` + `mach_o` (the same methods for each system), `target` + `docker` + `platforms` (other machines), `audit` + `secrets`, `check` + `table` + `words` (which methods go to C, and why not), `cli` + `build` + `options` + `help` + `screen`,
   `run` + `test` + `swapped` + `swap` + `first` (an app
   and its tests, with its methods in C and no pack).
@@ -63,7 +65,8 @@ of the C needs the two.
 - Follow `.rubocop.yml`. Fix the code, and do not turn a cop off to make it pass.
 - One blank line between steps that do different things, and before `if`, `return` and loops, in Ruby and in C.
 - A comment says why, not what. Use short and simple English.
-- No dependencies, except Prism.
+- No dependencies, except Prism and Ract.
+- A `go` sees a frozen copy of the object: a `step` gives back what it made, and `note` keeps it.
 
 ## Specs
 

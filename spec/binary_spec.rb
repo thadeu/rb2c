@@ -36,6 +36,13 @@ RSpec.describe 'rb2c build --static', :linux, :runtime do
     expect(answers).to eq(["true\n", "false\n"])
   end
 
+  it 'has Ract' do
+    File.write("#{@folder}/ract.rb", "require 'ract'\nn = 21\np Ract.go { n * 2 }.value")
+    build("#{@folder}/ract.rb")
+
+    expect(Open3.capture2e("#{@folder}/app").first).to eq("42\n")
+  end
+
   it 'opens no file of an installed Ruby' do
     build("#{Helpers::FIXTURES}/hello/app.rb")
     File.write("#{@folder}/loaded.rb", "require 'json'\nputs $LOADED_FEATURES, $LOAD_PATH\n")

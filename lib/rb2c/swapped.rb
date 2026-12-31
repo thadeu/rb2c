@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rb2c/outside'
+require 'rb2c/tasks'
 require 'rb2c/unit'
 
 module RB2C
@@ -26,12 +27,15 @@ module RB2C
       @unit.entries.size
     end
 
-    # The variables that make Ruby load swap.rb.
+    # The variables that make Ruby load swap.rb. Ract can be loaded, as in a pack.
     def swapped(folder)
-      return {} unless File.file?("#{folder}/files")
+      list = { 'RUBYLIB' => [before('RUBYLIB'), Tasks::RACT].compact.join(':') }
+      return list unless File.file?("#{folder}/files")
 
-      { 'RUBYOPT' => "#{outside.fetch('RUBYOPT') { ENV.fetch('RUBYOPT', nil) }} -r#{__dir__}/swap.rb".strip,
-        'RB2C_SWAP' => folder, }
+      list.merge('RUBYOPT' => "#{before('RUBYOPT')} -r#{__dir__}/swap.rb".strip, 'RB2C_SWAP' => folder)
     end
+
+    # What the person has, also when rb2c is itself a pack.
+    def before(name) = outside.fetch(name) { ENV.fetch(name, nil) }
   end
 end
