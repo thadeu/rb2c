@@ -23,9 +23,12 @@ rb2c build && ./shop         # in the folder `shop`
 - [Install](#install)
 - [Quick start](#quick-start)
   - [A script](#a-script)
+  - [A program in any folder](#a-program-in-any-folder)
   - [A Rails app](#a-rails-app)
+  - [Which gems go in](#which-gems-go-in)
   - [For another machine](#for-another-machine)
   - [Production, with Docker](#production-with-docker)
+  - [In parallel](#in-parallel)
 - [Is it for you?](#is-it-for-you)
 - [How fast?](#how-fast)
   - [A calculation](#a-calculation)
@@ -130,6 +133,21 @@ place of the data too, as in any app of production.
 
 It is your CRuby with your gems, so views, credentials, jobs, C extensions and YJIT work as before. More in
 [An app with a Gemfile](docs/apps.md#an-app-with-a-gemfile).
+
+### Which gems go in
+
+**All the gems of the `Gemfile` go in, also those of `development` and `test`.** For production, leave them out, with the variable of Bundler:
+
+```bash
+BUNDLE_WITHOUT=development:test rb2c build
+```
+
+- **Name all the groups of a gem.** With `group :development, :test`, `BUNDLE_WITHOUT=development` leaves out nothing: the gem is still in `test`.
+- **Then the file does not run in `development`.** When the app asks for a gem that is not there, the error says its group.
+- **In one Rails app,** all the groups are 125 gems and 328 MB on the disk, and without these two they are 97 gems and 293 MB.
+
+Go and Rust leave out the libraries of the tests by themselves, because the compiler sees each import. Ruby finds a `require` only when it runs, and
+the name of a group can be any word. So rb2c does not guess: a gem that is missing would stop your app in production.
 
 ### For another machine
 

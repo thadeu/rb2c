@@ -305,11 +305,12 @@ RSpec.describe RB2C::Packer do
     expect(packed(env: { 'RB2C_DATA' => "#{@folder}/link" }).first).to eq("99.0.0\n")
   end
 
-  it 'says what there is to run, when the person says nothing' do
+  it 'gives examples, and not the files of the app, when the person says nothing' do
     pack
     output, status = Open3.capture2e({ 'HOME' => @folder }, "#{@folder}/packed")
 
-    expect(output).to eq("rb2c: there is no main.rb inside, so say what to run: bin/server\n")
+    expect(output).to start_with("rb2c: there is no main.rb available\n")
+    expect(output).to include("  #{@folder}/packed bin/rails server ").and not_include('bin/server')
     expect(status).not_to be_success
   end
 

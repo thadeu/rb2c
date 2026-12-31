@@ -22,7 +22,8 @@ The first version, an experiment.
 - `rb2c build` is as `go build`: it gets the file that starts, from any folder, or takes the `main.rb` of a folder. The first `Gemfile` above it
   says where the app begins. There is no `.rb2c`, no `--command`, no `--volume` and no rule for a `config.ru`: rb2c knows nothing of a framework,
   or of the folders of the data.
-- An app without a `main.rb` is built too, and then the first argument is what it runs: `./shop bin/rails server`.
+- An app without a `main.rb` is built too, and then the first argument is what it runs: `./shop bin/rails server`. With no argument, it shows
+  examples.
 - `ruby`, `bundle` and the commands of the gems are in the `PATH` of a file, so `bundle exec`, and `exec` or `system` in the app, start the ones
   that are inside.
 - Every file opens in `~/.cache/rb2c`, or in `RB2C_DATA`.

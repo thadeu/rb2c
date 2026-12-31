@@ -13,21 +13,21 @@ module RB2C
 
     private
 
-    def go(&) = NEW ? Ract.go(&) : Thread.new(&)
-
-    # The block starts the tasks. Gives their values, in order. All of the work ends before an error goes up, because
-    # then its folder goes away.
-    def wait
-      loud = Thread.report_on_exception
+    # Who waits gets the error, so it is not printed here too.
+    def go(&)
       Thread.report_on_exception = false
 
+      NEW ? Ract.go(&) : Thread.new(&)
+    end
+
+    # Gives the values of the tasks, in order. All of the work ends before an error goes up, because then its folder
+    # goes away.
+    def wait(tasks)
       errors = []
-      values = yield.map { value_of(it, errors) }
+      values = tasks.map { value_of(it, errors) }
       raise errors.first if errors.any?
 
       values
-    ensure
-      Thread.report_on_exception = loud
     end
 
     def value_of(task, errors)

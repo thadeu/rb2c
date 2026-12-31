@@ -76,14 +76,14 @@ module RB2C
     def copy_all(output)
       Screen.text = 'ruby, gems and app'
 
-      steps = wait {[
+      tasks = [
         go { step('ruby') { copy_ruby } },
         go { step('gems') { copy_gems } },
         go { step('app') { copy_app(output) } },
         go { step('launcher') { make_launcher } },
-      ]}
+      ]
 
-      ruby, gems, @secrets, @launcher = steps.map { note(it) }
+      ruby, gems, @secrets, @launcher = wait(tasks).map { note(it) }
       @in_place = ruby.merge(gems)
     end
 

@@ -325,7 +325,7 @@ docker compose up -d
 |---|---|
 | `the app asks for its gems of development`, or it runs in `development` | Give `RAILS_ENV=production`. The file has no environment of its own |
 | `No database file specified` | Give a `database:` to production in `config/database.yml` |
-| `there is no main.rb inside, so say what to run` | Give the command: `shop bin/rails server`, or write [a `main.rb`](apps.md#with-a-mainrb) |
+| `there is no main.rb available` | Give the command: `shop bin/rails server`, or write [a `main.rb`](apps.md#with-a-mainrb) |
 | The data is not there after a new version | The app wrote it in its own folder. Give `STORAGE`, and read it in `config/database.yml`. The old data is in `/data/versions/ID/app` |
 | `Missing secret_key_base` | Give `RAILS_MASTER_KEY` or `SECRET_KEY_BASE`. See [The key of the app](#the-key-of-the-app) |
 | `ActiveSupport::MessageEncryptor::InvalidMessage` | `RAILS_MASTER_KEY` is the key of another app |

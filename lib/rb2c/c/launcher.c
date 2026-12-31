@@ -670,6 +670,9 @@ static void run(const char *root, const char *script, int argc, char **argv)
   if (script) {
     join(start, "%s/%s", root, script);
     list[count++] = start;
+
+    /* The name that the person wrote, for the help of start.rb */
+    setenv("RB2C_NAME", argv[0], 1);
   }
 
   for (i = 1; i < argc; i++) list[count++] = argv[i];

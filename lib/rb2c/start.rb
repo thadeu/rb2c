@@ -10,6 +10,7 @@
 app = "#{__dir__}/app"
 name = File.read("#{__dir__}/main")
 variables = ENV.delete('RB2C_ENV')
+shown = ENV.delete('RB2C_NAME')
 
 if name.empty? && ARGV.first&.match?(/\A--env(=|\z)/)
   variables = ARGV.shift[/=(.*)/, 1] || ARGV.shift
@@ -31,10 +32,15 @@ end
 if name.empty?
   name = ARGV.shift
 
-  unless name
-    own = Dir.exist?("#{app}/bin") ? Dir.children("#{app}/bin").sort.map { "bin/#{it}" } : []
-    abort "rb2c: there is no main.rb inside, so say what to run#{": #{own.join(', ')}" if own.any?}"
-  end
+  abort <<~TEXT unless name
+    rb2c: there is no main.rb available
+
+    Say what to run, or build it again with a main.rb:
+
+      #{shown} bin/rails server    # Rails
+      #{shown} hanami server       # Hanami
+      #{shown} bin/worker          # your own app
+  TEXT
 
   Dir.chdir(app)
 end

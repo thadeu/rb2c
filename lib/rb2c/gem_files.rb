@@ -20,7 +20,7 @@ module RB2C
       gems = @ruby[:gems].reject { in_app?(it) }.uniq { gem_folder(it) }
       groups = gems.group_by.with_index { |_, index| index % GROUPS }.values
 
-      wait { groups.map { |group| go { group.flat_map { copy_gem(it) } } } }.flatten(1).to_h
+      wait(groups.map { |group| go { group.flat_map { copy_gem(it) } } }).flatten(1).to_h
     end
 
     def copy_gem(gem)

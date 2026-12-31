@@ -197,6 +197,8 @@ Ruby 4.1 or newer. With Ruby 4.0, everything else works, and `require 'ract'` do
 BUNDLE_WITHOUT=development:test rb2c build
 ```
 
+Name all the groups of a gem: one in `group :development, :test` stays when you leave out only `development`.
+
 The file is smaller, and then it does not run in `development`. The setting of `bundle config` does the same.
 
 ## What goes in
