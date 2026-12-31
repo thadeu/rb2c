@@ -46,6 +46,7 @@ module RB2C
           -o, --output FILE   The name of the file
           --trim              A smaller file. The build takes longer
           --docker            Use the Ruby of Docker, and make a file for Linux
+          --platform LIST     A file for each one: all, or linux/amd64,linux/arm64
           -v, --verbose       Show each step, and what is inside
           -x                  Show each command that it runs
 
@@ -66,7 +67,7 @@ module RB2C
 
         Examples:
           rb2c build main.rb -o shop --trim
-          RB2COS=linux RB2CARCH=amd64 rb2c build
+          rb2c build -o dist/shop --platform all
       TEXT
 
       'run' => <<~TEXT,
@@ -76,8 +77,7 @@ module RB2C
 
         What comes after the script is for the script.
 
-        Examples:
-          rb2c run
+        Example:
           rb2c run main.rb one two
       TEXT
 

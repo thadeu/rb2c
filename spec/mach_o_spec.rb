@@ -3,13 +3,14 @@
 require 'rbconfig'
 
 RSpec.describe RB2C::MachO, :mac do
-  around do |example|
-    Dir.mktmpdir do |folder|
-      @path = "#{folder}/etc.bundle"
-      FileUtils.cp("#{RbConfig::CONFIG['rubyarchdir']}/etc.bundle", @path)
-      example.run
-    end
+  # Not an `around`, that also runs for a spec that this machine skips.
+  before do
+    @folder = Dir.mktmpdir
+    @path = "#{@folder}/etc.bundle"
+    FileUtils.cp("#{RbConfig::CONFIG['rubyarchdir']}/etc.bundle", @path)
   end
+
+  after { FileUtils.rm_rf(@folder) if @folder }
 
   def needs = described_class.new(@path).needs.map(&:text)
 

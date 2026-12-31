@@ -23,6 +23,31 @@ RB2COS=linux RB2CARCH=amd64 rb2c build -o bin/shop
 **This is the difference with Go.** Go writes the code of every machine by itself. rb2c takes the Ruby and the gems in C that are installed, and
 those are programs of one system. There is no target for Windows.
 
+## Many at the same time
+
+```bash
+rb2c build -o dist/shop --platform all
+rb2c build -o dist/shop --platform linux/amd64,linux/arm64
+```
+
+```
+dist/shop-darwin-arm64: darwin/arm64, 9.9 MB, 0 methods in C, in 1.3 s
+dist/shop-linux-amd64: linux/amd64, 14.2 MB, 0 methods in C, in 3.1 s
+dist/shop-linux-arm64: linux/arm64, 14.0 MB, 0 methods in C, in 0.7 s
+not made: darwin/amd64 needs a Mac with Intel
+```
+
+- **The system is always in the name**, also for a list with only one.
+- **`all` is all that this machine can make**, and it says what is missing. A target that you name and it cannot make is an error, before the
+  first build.
+- When one fails, the others finish, and the command ends with an error.
+- With `-v`, they run one after the other, so the text of two builds does not mix.
+- `--platform` comes before `RB2COS` and `RB2CARCH`. `--lib` has the name of one system, so an app that needs it has to build each system by
+  itself.
+
+**In a CI**, Linux makes the two files for Linux, and only a machine with macOS makes the one for a Mac. For the Linux of the other chip, Docker
+needs an emulator: in GitHub Actions that is `docker/setup-qemu-action`. We did not try it there.
+
 ## From Go to rb2c
 
 | Go | rb2c | |
@@ -38,6 +63,7 @@ those are programs of one system. There is no target for Windows.
 | `go version` | `rb2c version` | `rb2c version 0.1.0 darwin/arm64` |
 | `go tool dist list` | `rb2c tool dist list` | |
 | `GOOS`, `GOARCH` | `RB2COS`, `RB2CARCH` | |
+| a loop with `GOOS` and `GOARCH` | `rb2c build --platform all` | See [Many at the same time](#many-at-the-same-time) |
 | `GOFLAGS` | `RB2CFLAGS` | options for each `build` and `run` |
 | `GOMAXPROCS=2 ./shop` | `RB2CMAXPROCS=2 ./shop` | how many **Ractors** run at the same time. See below |
 | `CGO_ENABLED=0` | `rb2c build --static` | not the same, and only on Linux. See [--static](apps.md#smaller-with---static) |

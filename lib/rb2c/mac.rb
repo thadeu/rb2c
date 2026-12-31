@@ -89,10 +89,10 @@ module RB2C
       work = File.dirname(@root)
       press = ['compression_tool', '-encode', '-a', 'lzma'] if @trim
       Archive.new(@root, press:).write("#{work}/pack", name: File.basename(output), web: @web)
-      cc("#{work}/launcher.o", '-lz', '-lcompression', '-o', "#{output}.part",
+      cc("#{work}/launcher.o", '-lz', '-lcompression', '-o', "#{output}#{Archive::UNREADY}",
          '-sectcreate', '__RB2C', '__pack', "#{work}/pack")
 
-      File.rename("#{output}.part", output)
+      File.rename("#{output}#{Archive::UNREADY}", output)
     end
 
     def launcher

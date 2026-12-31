@@ -41,7 +41,7 @@ of the C needs the two.
 - `lib/rb2c/`: `program` (reads), `unit` (picks), `kinds` (types to try), `arguments` (defaults and keywords),
   `compiler` + `numbers` + `branches` + `loops` + `lists` + `strings` (write the C), `builder` (gcc, the extension, and `--static`),
   `packer` (one file of a script or an app), `script` + `requires` (what a script needs), `contents` + `ignore` + `keep` (what goes in),
-  `linux`, `mac` + `mach_o` (the same methods for each system), `target` + `docker` (another machine), `audit` + `secrets`, `check` + `table` + `words` (which methods go to C, and why not), `cli` + `build` + `options` + `help` + `screen`,
+  `linux`, `mac` + `mach_o` (the same methods for each system), `target` + `docker` + `platforms` (other machines), `audit` + `secrets`, `check` + `table` + `words` (which methods go to C, and why not), `cli` + `build` + `options` + `help` + `screen`,
   `test` + `swap` (the tests of an app with its methods in C).
 - `lib/rb2c/{survey,start,preload,swap}.rb` run in the Ruby of the app, and not in the one of rb2c. A `require` there can take the place of a gem of
   the app.

@@ -235,6 +235,7 @@ The most useful options of `build`:
 | `-o bin/shop` | the name of the file |
 | `--trim` | a smaller file: a new Rails app goes from 35.7 MB to 21.2 MB on a Mac |
 | `--docker` | needs no Ruby on your machine, and makes a file for Linux |
+| `--platform all` | a file for each system that this machine can make, at the same time. Or a list: `linux/amd64,linux/arm64` |
 | `--gem chunky_png` | this gem also goes to C |
 | `--lib libvips.so.42` | a library that a gem opens by itself |
 | `--keep public/uploads` | a folder that the app writes |

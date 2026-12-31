@@ -109,7 +109,7 @@ RSpec.describe 'rb2c' do
     it 'says what it cannot build, before it does anything' do
       other = RB2C::Target.here.arch == 'arm64' ? 'amd64' : 'arm64'
       wrong = { { 'RB2COS' => 'windows' } => /no target windows/,
-                { 'RB2COS' => 'darwin', 'RB2CARCH' => other } => /needs a machine with that system/, }
+                { 'RB2COS' => 'darwin', 'RB2CARCH' => other } => /needs a Mac with/, }
 
       wrong.each { |env, why| expect(go('build', env:).first).to match(why) }
       expect(go('build', '-race').first).to start_with('rb2c: -race is of Go')
@@ -130,6 +130,86 @@ RSpec.describe 'rb2c' do
       output, = Open3.capture2e({ 'PATH' => '/nothing' }, *command, chdir: folder)
 
       expect(output).to match(%r{\Arb2c: linux/\w+ needs Docker here, and it does not run\n\z})
+    end
+  end
+
+  describe '--platform' do
+    around do |example|
+      Dir.mktmpdir do |folder|
+        @folder = File.realpath(folder)
+        File.write("#{@folder}/main.rb", 'puts 1')
+        example.run
+      end
+    end
+
+    let(:here) { RB2C::Target.here }
+
+    # Without Docker, unless the block gives another PATH.
+    def platform(*, path: ENV.fetch('PATH'))
+      Bundler.with_unbundled_env do
+        Open3.capture2e({ 'PATH' => path }, RbConfig.ruby, Helpers::EXE, 'build', *, chdir: @folder)
+      end
+    end
+
+    # A Docker that writes what it got, and a file as rb2c does.
+    def docker
+      Dir.mkdir("#{@folder}/bin")
+      File.write("#{@folder}/bin/docker", <<~SH)
+        #!/bin/sh
+        [ "$1" = info ] && exit 0
+        echo "$@" | tr '\\n' ' ' >> #{@folder}/calls
+        echo >> #{@folder}/calls
+        for last; do :; done
+        case "$last" in *amd64) [ -f #{@folder}/bad ] && { echo 'rb2c: no gcc' >&2; exit 1; } ;; esac
+        echo "$last: $5, 1.0 MB"
+      SH
+      File.chmod(0o755, "#{@folder}/bin/docker")
+
+      "#{@folder}/bin:#{ENV.fetch('PATH')}"
+    end
+
+    it 'makes a file for each system, with its name' do
+      output, status = platform('-o', 'dist/shop', '--platform', 'linux/amd64,linux/arm64', '--docker', '--trim',
+                                path: docker)
+
+      expect(output).to eq("dist/shop-linux-amd64: linux/amd64, 1.0 MB\ndist/shop-linux-arm64: linux/arm64, 1.0 MB\n")
+      expect(status).to be_success
+      expect(File.readlines("#{@folder}/calls").sort.map { it[/rb2c build.*|--trim.*/].strip })
+        .to all(match(%r{--trim -o dist/shop-linux-\w+\z}))
+      expect(File.read("#{@folder}/calls")).not_to match(/--platform \S+,|--docker/)
+    end
+
+    it 'makes the one of this machine without Docker, also from a name' do
+      output, status = platform('.', 'shop', "--platform=#{here}")
+
+      expect(status).to be_success
+      expect(output).to start_with("shop-#{here.os}-#{here.arch}: #{here}, ")
+      expect(Open3.capture2e({ 'HOME' => @folder }, "#{@folder}/shop-#{here.os}-#{here.arch}").first).to eq("1\n")
+    end
+
+    it 'says what `all` cannot make here' do
+      output, status = platform('--platform', 'all', '--docker', path: docker)
+
+      expect(status).to be_success
+      expect(output.scan(/^not made: (\S+)/).flatten).to eq(['darwin/amd64', 'darwin/arm64'])
+      expect(output).to include('darwin/amd64 needs a Mac with Intel')
+    end
+
+    it 'finishes the others when one fails, and ends with an error' do
+      File.write("#{@folder}/bad", '')
+      output, status = platform('-o', 'shop', '--platform', 'all', '--docker', path: docker)
+
+      expect(output).to include('shop-linux-arm64: linux/arm64')
+      expect(output).to end_with("rb2c: linux/amd64: the build in Docker failed:\nno gcc\n")
+      expect(status.exitstatus).to eq(1)
+    end
+
+    it 'stops before the first build when a name is wrong' do
+      path = docker
+      answers = [['linux'], ['linux/arm64,darwin/riscv'], []].map { platform('--platform', *it, path:).first }
+
+      expect(answers).to match([/no target linux\./, %r{no target darwin/riscv\.}, /--platform needs `all`/])
+      expect(File.exist?("#{@folder}/calls")).to be(false)
     end
   end
 

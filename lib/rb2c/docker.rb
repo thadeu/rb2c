@@ -23,22 +23,21 @@ module RB2C
 
     # app: the folder of the app. paths: what the person wrote.
     def initialize(target, app, paths)
-      raise Error, "#{target} needs a machine with that system: Docker only has Linux" unless target.os == 'linux'
+      raise Error, "#{target} needs #{target.machine}: Docker only has Linux" unless target.os == 'linux'
 
       @target = target
       @app = File.expand_path(app)
       @here = Dir.pwd
 
       check(paths)
+      raise Error, "#{target} needs Docker here, and it does not run" unless ready?
     end
 
     # What the build prints. The noise of Docker and Bundler is only for `loud`, and for when it fails.
     def build(args, loud: false)
-      raise Error, "#{@target} needs Docker here, and it does not run" unless ready?
-
       command = ['docker', 'run', '--rm', '--init', '--platform', @target.to_s, *volumes, *variables,
                  '--entrypoint', 'sh', image, '-c', INSIDE, 'rb2c', *args,]
-      return system(outside, *command) ? nil : exit(1) if loud
+      return system(outside, *command) ? nil : raise(Error, 'the build in Docker failed') if loud
 
       output, errors, status = Open3.capture3(outside, *command)
       raise Error, "the build in Docker failed:\n#{errors.delete_prefix('rb2c: ')}" unless status.success?

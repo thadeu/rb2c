@@ -8,8 +8,10 @@ module RB2C
     CLEAR = "\r\e[K"
 
     class << self
-      # What it does now. A step changes it.
-      attr_accessor :text
+      # What this thread does now. A step changes it.
+      def text=(text)
+        Thread.current.thread_variable_set(:rb2c_step, text)
+      end
 
       def color?(io) = io.tty? && !ENV.key?('NO_COLOR') && ENV['TERM'] != 'dumb'
 
@@ -23,7 +25,8 @@ module RB2C
         return yield unless show && color?($stderr)
 
         begin
-          ball = Thread.new { turn }
+          owner = Thread.current
+          ball = Thread.new { turn(owner) }
           yield
         ensure
           ball.kill.join
@@ -33,9 +36,9 @@ module RB2C
 
       private
 
-      def turn
+      def turn(owner)
         BALL.cycle do |one|
-          $stderr.print "#{CLEAR}#{paint(one, :yellow, $stderr)} #{text}"
+          $stderr.print "#{CLEAR}#{paint(one, :yellow, $stderr)} #{owner.thread_variable_get(:rb2c_step)}"
           sleep 0.1
         end
       end

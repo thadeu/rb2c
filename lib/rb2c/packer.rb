@@ -100,7 +100,7 @@ module RB2C
     def copy_app(output)
       FileUtils.mkdir_p("#{@root}/app")
 
-      made = [output, "#{output}.part", "#{output}.data", @work]
+      made = [output, "#{output}.data", @work]
 
       # The gems have their own place in the pack, also when they are installed inside the app
       gems = @ruby[:gems].reject { it[:path] }.map { it[:base] }.uniq

@@ -4,6 +4,7 @@ require 'English'
 require 'fileutils'
 require 'rb2c'
 require 'rb2c/options'
+require 'rb2c/platforms'
 require 'rb2c/screen'
 require 'tmpdir'
 
@@ -14,15 +15,13 @@ module RB2C
 
     def build(*args)
       args = [*flags, *args]
-      given = args.dup
+      names = platforms(args)
+      @given = args - ['--docker']
       options = options(args) { it.parse!(args) }
-      docker = options.delete(:docker)
-      target = docker ? Target.asked('linux') : Target.asked
+      @docker = options.delete(:docker)
       prepare(args.first || '.')
 
-      return make(options, *args) if target.here? && !docker
-
-      in_docker(target, args, [*args, *options[:output]], given - ['--docker'])
+      names.empty? ? one(options, args) : together(names, options, args)
     end
 
     # What comes after the name of the script is for the script.
@@ -33,7 +32,6 @@ module RB2C
 
       Dir.mktmpdir do |folder|
         file = "#{folder}/#{File.basename(File.expand_path(main), '.rb')}"
-        @quiet = true
         make(options.merge(output: file), main)
 
         # The program gets the Ctrl-C, and says how it ends
@@ -54,19 +52,42 @@ module RB2C
 
     private
 
-    def in_docker(target, args, paths, given)
-      app = args.first || '.'
-      app = File.dirname(app) unless File.directory?(app)
-      docker = Docker.new(target, app, paths)
-      output = Screen.spin("#{target}, in Docker", show: !@verbose) { docker.build(given, loud: @verbose) }
-
-      puts output.sub(/^(?=\S+: #{target})/) { Screen.done('') } if output
+    def one(options, args)
+      target = @docker ? Target.asked('linux') : Target.asked
+      text = job(target, options, args).call
+      puts text if text
       return if target.os == Target.here.os
 
       puts Screen.paint('  It is for Linux, and does not run here', :gray)
     end
 
-    # RB2C_KEEP=folder keeps what goes to the compiler, or into the pack.
+    def together(names, options, args)
+      @many = true
+      platforms = Platforms.new(names, docker: @docker)
+
+      platforms.build(options, args, loud: @verbose) { |target, more| job(target, more, args) }
+    end
+
+    # The build of one target, that did not start yet. What cannot work stops here.
+    def job(target, options, args)
+      return -> { make(options, *args) } if target.here? && !@docker
+
+      app = args.first || '.'
+      app = File.dirname(app) unless File.directory?(app)
+      linux = Docker.new(target, app, [*args, *options[:output]])
+
+      given = options[:output] ? [*@given, '-o', options[:output]] : @given
+
+      -> { in_docker(linux, target, given) }
+    end
+
+    def in_docker(docker, target, given)
+      output = Screen.spin("#{target}, in Docker", show: ball?) { docker.build(given, loud: @verbose) }
+
+      output&.sub(/^(?=\S+: #{target})/) { Screen.done('') }
+    end
+
+    # Gives what it says at the end. RB2C_KEEP=folder keeps what goes to the compiler, or into the pack.
     def make(options, main = '.', name = nil)
       output = place(options.delete(:output) || name, File.basename(File.expand_path(main), '.rb'))
       main = pick(main, options)
@@ -74,12 +95,15 @@ module RB2C
       Dir.mktmpdir do |folder|
         folder = ENV['RB2C_KEEP'] || folder
 
-        builder = Screen.spin('start', show: !@verbose) { choose(main, folder, output, options) }
+        builder = Screen.spin('start', show: ball?) { choose(main, folder, output, options) }
+        File.chown(*ENV['RB2C_OWNER'].split(':').map(&:to_i), output) if ENV['RB2C_OWNER']
+
         done(output, builder)
       end
-
-      File.chown(*ENV['RB2C_OWNER'].split(':').map(&:to_i), output) if ENV['RB2C_OWNER']
     end
+
+    # With many targets, there is one ball for all of them.
+    def ball? = !@verbose && !@many
 
     def choose(main, folder, output, options)
       return pack(main, folder, output, options) if File.directory?(main)
@@ -141,13 +165,12 @@ module RB2C
     # One line. The rest is for --verbose.
     def done(output, builder)
       steps(builder)
-      return if @quiet
 
       size = format('%.1f MB', File.size(output) / 1e6)
-      puts Screen.done("#{output}: #{Target.here}, #{size}, #{in_c(builder)}, in #{seconds(builder)}")
-      return if builder.is_a?(Builder) || builder.secrets.empty?
+      line = Screen.done("#{output}: #{Target.here}, #{size}, #{in_c(builder)}, in #{seconds(builder)}")
+      return line if builder.is_a?(Builder) || builder.secrets.empty?
 
-      puts "  secrets inside: #{builder.secrets.join(', ')}. `rb2c audit --fix` leaves them out"
+      "#{line}\n  secrets inside: #{builder.secrets.join(', ')}. `rb2c audit --fix` leaves them out"
     end
 
     def steps(builder)

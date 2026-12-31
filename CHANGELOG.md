@@ -14,6 +14,8 @@ The first version, an experiment.
 - The options and the variables of Go: `-o`, `-C`, `-v`, `-x`, `rb2c run`, `rb2c env`, `rb2c tool dist list`, `RB2CFLAGS` and `RB2CMAXPROCS`.
 - `rb2c build` prints one line, and a ball turns while it works. `-v` prints each step.
 - `rb2c build --trim` makes a smaller file, with xz. `--docker` needs no Ruby on the machine, and makes a file for Linux.
+- `rb2c build --platform all`, or a list as `linux/amd64,linux/arm64`, makes a file for each system at the same time, with the system in its
+  name.
 - `rb2c test` runs the tests of an app with its methods in C.
 - The first `build`, `check` or `audit` of an app writes `.rb2cignore`.
 - `rb2c help build`, and a shorter `rb2c help`.

@@ -11,13 +11,29 @@ module RB2C
     # RB2COS and RB2CARCH, as GOOS and GOARCH. What is not there is the one of this machine.
     def self.asked(usual = here.os)
       os, arch = ['RB2COS', 'RB2CARCH'].map { ENV.fetch(it, '') }
-      target = new(os.empty? ? usual : os, arch.empty? ? here.arch : arch)
-      return target if RB2C::TARGETS.include?(target.to_s)
 
-      raise Error, "there is no target #{target}. `rb2c tool dist list` shows the ones that there are"
+      of("#{os.empty? ? usual : os}/#{arch.empty? ? here.arch : arch}")
     end
 
+    def self.of(name)
+      return new(*name.split('/')) if RB2C::TARGETS.include?(name)
+
+      raise Error, "there is no target #{name}. `rb2c tool dist list` shows the ones that there are"
+    end
+
+    def self.all = RB2C::TARGETS.map { of(it) }
+
     def here? = self == Target.here
+
+    # Docker only has Linux.
+    def possible?(docker: false) = os == 'linux' || (here? && !docker)
+
+    # Where a person can make it.
+    def machine
+      return 'Linux' if os == 'linux'
+
+      "a Mac with #{arch == 'arm64' ? 'Apple Silicon' : 'Intel'}"
+    end
 
     def to_s = "#{os}/#{arch}"
   end

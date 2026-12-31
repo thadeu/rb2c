@@ -26,6 +26,9 @@ module RB2C
       return to_enum(:each, part) unless block_given?
 
       Dir.children([@app, *part].join('/')).sort.each do |name|
+        # Another build writes it now, and can take it away at any moment
+        next if name.include?(Archive::UNREADY)
+
         path = [*part, name].join('/')
         stat = File.lstat("#{@app}/#{path}")
         next if out?(path, stat)

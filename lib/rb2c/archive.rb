@@ -11,6 +11,8 @@ module RB2C
     TRAILER = 'a32a64Q<Q<Q<a8'
     MAGIC = 'RB2CPACK'
     WEB = 1
+    # The end of the name of a file that is not ready
+    UNREADY = '.rb2c-part'
     XZ = 2
 
     def initialize(folder, press: nil)
@@ -34,7 +36,7 @@ module RB2C
       start = launcher ? File.size(launcher) : 0
       size = 0
 
-      File.open("#{output}.part", 'wb', 0o755) do |file|
+      File.open("#{output}#{UNREADY}", 'wb', 0o755) do |file|
         IO.copy_stream(launcher, file) if launcher
 
         parts do |part|
@@ -46,7 +48,7 @@ module RB2C
         file.write([digest.hexdigest[0, 32], name, start, size, what, MAGIC].pack(TRAILER))
       end
 
-      File.rename("#{output}.part", output)
+      File.rename("#{output}#{UNREADY}", output)
     end
 
     private

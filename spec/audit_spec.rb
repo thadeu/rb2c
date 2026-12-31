@@ -42,6 +42,12 @@ RSpec.describe RB2C::Audit do
     expect(contents).not_to include(name, 'other')
   end
 
+  it 'does not see a file that another build is writing' do
+    write('shop-linux-amd64.rb2c-part' => 'half', 'main.rb' => '')
+
+    expect(RB2C::Contents.new(@app).each.map { |path, _| path }).to eq(['main.rb'])
+  end
+
   it 'fixes with lines in .rb2cignore, keeps the ones that are there, and then finds nothing' do
     write('.env' => 'A=1', 'test/a.rb' => '', 'docs/a.md' => '', '.rb2cignore' => 'docs')
     added = audit.fix(audit.findings)

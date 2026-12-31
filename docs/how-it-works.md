@@ -20,7 +20,7 @@ app.rb ── Program ── Unit ── Compiler ── app.c ── gcc ──
 | `builder.rb`, `bytecode.rb`, `boot.rb`, `c/main.c` | the extension, and the binary of `--static` |
 | `packer.rb`, `contents.rb`, `ignore.rb`, `keep.rb`, `ruby_files.rb`, `gem_files.rb`, `survey.rb`, `archive.rb` | the file of a script or an app: what goes in |
 | `linux.rb`, `mac.rb`, `mach_o.rb` | the same for each system: its libraries, and how it becomes one file |
-| `target.rb`, `docker.rb` | for which machine, and how to build for a Linux that is not this one |
+| `target.rb`, `docker.rb`, `platforms.rb` | for which machine, how to build for a Linux that is not this one, and for many |
 | `script.rb`, `requires.rb` | what a script needs: only the files that it requires, or all of its folder |
 | `audit.rb`, `secrets.rb` | what is wrong with an app. The packer does not judge, it only obeys `.rb2cignore` |
 | `cli.rb`, `build.rb`, `options.rb`, `help.rb`, `screen.rb` | the commands, and what a person sees |

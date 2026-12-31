@@ -38,6 +38,20 @@ module RB2C
       parser.on('-x') { ENV['RB2C_SHOW'] = '1' }
     end
 
+    # Takes --platform out of the arguments: a list, or `all`, for all that this machine can make.
+    def platforms(args)
+      names = []
+
+      while (place = args.index { it.match?(/\A--platform(=|\z)/) })
+        value = args.delete_at(place)[/=(.*)/, 1] || args.delete_at(place)
+        raise Error, '--platform needs `all`, or a list as linux/amd64,linux/arm64' if value.to_s.empty?
+
+        names.concat(value.split(','))
+      end
+
+      names.uniq
+    end
+
     # The first time in an app, `audit --fix` runs by itself. An app has a Gemfile or a config.ru.
     def prepare(path)
       folder = File.directory?(path) ? path : File.dirname(path)
