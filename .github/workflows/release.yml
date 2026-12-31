@@ -124,7 +124,7 @@ jobs:
           env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin tmp/bin/rb2c version | grep -F "${TAG#v}"
           env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin tmp/bin/rb2c check bench/work.rb
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform }}
           path: tmp/bin/rb2c
