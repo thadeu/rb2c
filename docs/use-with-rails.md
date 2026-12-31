@@ -201,7 +201,8 @@ curl -i localhost:3000/up
 ```
 
 - `RAILS_ENV=production` comes from the `Dockerfile`. The log goes to `docker logs shop`.
-- `WEB_CONCURRENCY`, `RAILS_MAX_THREADS`, `PORT` and the rest work as in any Rails app. YJIT is on, because Rails turns it on.
+- `WEB_CONCURRENCY`, `RAILS_MAX_THREADS`, `PORT` and the rest work as in any Rails app. YJIT is on.
+  `RUBY_YJIT_ENABLE=0` turns it off, and `config.yjit = false` does not.
 - Rails expects HTTPS in front of it, from a proxy such as Caddy, nginx or a load balancer.
 
 ### The key of the app

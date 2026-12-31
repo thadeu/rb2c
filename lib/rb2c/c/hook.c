@@ -79,6 +79,7 @@ void Init_rb2c_app(void)
 
   for (i = 0; constants[i].path; i++) rb_gc_register_address(&constants[i].value);
 
+  rb2c_check_lists();
   rb2c_main = rb_ractor_local_storage_value_newkey();
   rb_ractor_local_storage_value_set(rb2c_main, Qtrue);
 

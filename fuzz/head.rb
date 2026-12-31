@@ -6,15 +6,25 @@ $stdout.sync = true if ENV['SYNC']
 def show(value)
   case value
   when Float then value.nan? ? 'NaN' : [value].pack('G').unpack1('H*')
-  when Array then "[#{value.map { show(it) }.join(' ')}]"
+  when Array then "[#{value.map { show(it) }.join(' ')}]#{places(value)}"
   when String then "#{value.encoding}#{' frozen' if value.frozen?} #{value.unpack1('H*')}"
   else value.inspect
   end
 end
 
+# Two items can be the same list, and then a change of one is a change of the other.
+def places(list)
+  return unless list.first.is_a?(Array)
+
+  " at #{list.map { |one| list.index { it.equal?(one) } }.join(',')}"
+end
+
 def call(name, state, args, keys = {})
   result = begin
-    show(Box.new(*state).public_send(name, *args, **keys))
+    value = Box.new(*state).public_send(name, *args, **keys)
+    given = args.index { it.is_a?(Array) && it.equal?(value) }
+
+    "#{show(value)}#{" is argument #{given}" if given}"
   rescue StandardError => e
     "#{e.class}: #{e.message}"
   end

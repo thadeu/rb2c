@@ -1,5 +1,6 @@
 #include <math.h>
 #include <ruby.h>
+#include <ruby/version.h>
 #include <ruby/encoding.h>
 #include <ruby/ractor.h>
 #include <ruby/thread.h>
@@ -10,19 +11,20 @@
 
 struct rb2c_sum { double f, c; };
 
-/* Integer#/ and Integer#%: they go down, and those of C go to zero. */
+/* Integer#/ and Integer#%: they go down, and those of C go to zero. Most numbers have the same sign, and with a branch
+ * for the others the next turn of a loop does not wait for the correction. */
 static inline int64_t rb2c_div(int64_t a, int64_t b)
 {
   int64_t q = a / b;
 
-  return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q;
+  return (RB_UNLIKELY((a < 0) != (b < 0)) && a % b != 0) ? q - 1 : q;
 }
 
 static inline int64_t rb2c_mod(int64_t a, int64_t b)
 {
   int64_t r = a % b;
 
-  return (r != 0 && (r < 0) != (b < 0)) ? r + b : r;
+  return (RB_UNLIKELY((r < 0) != (b < 0)) && r != 0) ? r + b : r;
 }
 
 static inline int64_t rb2c_isqrt(int64_t n)

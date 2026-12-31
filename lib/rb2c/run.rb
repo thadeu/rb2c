@@ -101,6 +101,11 @@ module RB2C
       first.start_with?('#!') && !first.include?('ruby') ? [File.expand_path(file)] : ['ruby', file]
     end
 
+    # As in a pack. Two JITs at the same time are an error of Ruby.
+    def yjit?
+      ENV.values_at('RUBY_YJIT_ENABLE', 'RUBY_ZJIT_ENABLE').none? && !ENV['RUBYOPT'].to_s.include?('jit')
+    end
+
     def bundler = File.file?("#{@root}/Gemfile") ? ['bundle', 'exec'] : []
 
     def gem_files
@@ -118,6 +123,7 @@ module RB2C
     def variables
       list = @options[:env].reject { |name, _| ENV.key?(name) }
       list['BUNDLE_GEMFILE'] = "#{@root}/Gemfile" if bundler.any?
+      list['RUBY_YJIT_ENABLE'] = '1' if yjit?
       list['RUBY_MAX_CPU'] = ENV['RB2CMAXPROCS'] if ENV['RB2CMAXPROCS']
 
       list

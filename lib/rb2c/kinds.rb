@@ -5,6 +5,7 @@ module RB2C
   class Kinds
     NUMBERS = [:int, :float].freeze
     LISTS = [:ints, :floats].freeze
+    ROWS = [:int_rows, :float_rows].freeze
     LIST_CALLS = [:[], :size, :length, :each, :sum, :count, :each_with_index, :empty?, :any?, :all?, :none?, :reduce,
                   :inject, :map, :collect, :each_slice, :max, :min, :first, :last, :pack,].freeze
 
@@ -32,9 +33,18 @@ module RB2C
 
       case plain(@program.constants.at(name).node)
       in Prism::StringNode then [:str]
-      in Prism::ArrayNode[elements: [Prism::FloatNode, *]] then [:floats]
+      in Prism::ArrayNode[elements: [first, *]] then [first_item(plain(first))]
       in Prism::ArrayNode then [:ints]
       else nil
+      end
+    end
+
+    def first_item(node)
+      case node
+      in Prism::FloatNode then :floats
+      in Prism::ArrayNode[elements: [Prism::FloatNode, *]] then :float_rows
+      in Prism::ArrayNode then :int_rows
+      else :ints
       end
     end
 
@@ -67,13 +77,66 @@ module RB2C
       calls = method.calls.select { read?(it.receiver, name, method) }.map(&:name)
       return [:str] if calls.intersect?(Strings::CALLS)
 
-      LISTS if calls.intersect?(LIST_CALLS)
+      return unless calls.intersect?(LIST_CALLS)
+
+      table?(method, name) ? ROWS : LISTS
+    end
+
+    # What the method does with an item says if it is a list too: a[i][k], a.first.size, a.map { |row| row.sum }
+    def table?(method, name)
+      rows = method.nodes(Prism::LocalVariableWriteNode).select { row?(it.value, name, method) }.map(&:name)
+
+      method.calls.any? do |call|
+        next true if list_call?(call) && (row?(call.receiver, name, method) || rows.include?(local(call.receiver)))
+
+        (goes_through?(call, name, method) && row_inside?(call.block)) || gives_row?(method, name, call)
+      end
+    end
+
+    def list_call?(call) = LIST_CALLS.include?(call.name)
+
+    def local(node) = (node.name if node.is_a?(Prism::LocalVariableReadNode))
+
+    def row?(node, name, method)
+      node.is_a?(Prism::CallNode) && [:[], :first, :last].include?(node.name) && read?(node.receiver, name, method)
+    end
+
+    # a.each { }, and a.each_with_index.map { }
+    def goes_through?(call, name, method)
+      return false unless call.block.is_a?(Prism::BlockNode)
+
+      from = call.receiver
+      from = from.receiver if from.is_a?(Prism::CallNode) && from.name == :each_with_index
+
+      call.name != :each_slice && read?(from, name, method)
+    end
+
+    # The first argument of the block is a list.
+    def row_inside?(block)
+      name = first_name(block.parameters)
+      calls = []
+      Program.each_node(block) { calls << it if it.is_a?(Prism::CallNode) && list_call?(it) }
+
+      calls.any? { name ? local(it.receiver) == name : it.receiver.is_a?(Prism::ItLocalVariableReadNode) }
+    end
+
+    def first_name(list)
+      first = list.parameters&.requireds&.first if list.is_a?(Prism::BlockParametersNode)
+
+      first.name if first.is_a?(Prism::RequiredParameterNode)
+    end
+
+    # dot(a[i], b), where the other method takes a list.
+    def gives_row?(method, name, call)
+      param = place(method, call) { row?(it, name, method) } or return false
+
+      kinds(*param, [[method.id, name]]).intersect?(LISTS)
     end
 
     # The method gives it to another one, which knows more.
     def passed(method, name, seen)
       found = method.calls.lazy.filter_map do |call|
-        param = place(method, name, call)
+        param = place(method, call) { read?(it, name, method) }
 
         kinds(*param, seen) - [:nil] if param
       end
@@ -82,12 +145,12 @@ module RB2C
     end
 
     # The other method, and the name of the argument there.
-    def place(method, name, call)
+    def place(method, call)
       return unless call.arguments
 
       receiver = call.receiver&.slice unless call.receiver.is_a?(Prism::SelfNode)
       other = @program.find(call.name, method, receiver)
-      place, = other.arguments.bind(call).find { |_, node| node != :missing && read?(node, name, method) }
+      place, = other.arguments.bind(call).find { |_, node| node != :missing && yield(node) }
 
       [other, place] if other.params.include?(place)
     rescue Skip

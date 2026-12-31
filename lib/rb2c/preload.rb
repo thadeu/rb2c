@@ -25,5 +25,10 @@ unless File.directory?('/usr/share/zoneinfo')
   trace.enable if File.directory?(zones)
 end
 
+# What stays in Ruby gets the JIT. RUBY_YJIT_ENABLE=0 turns it off, and with ZJIT there is no place for it.
+if defined?(RubyVM::YJIT) && ENV['RUBY_YJIT_ENABLE'] != '0' && !(defined?(RubyVM::ZJIT) && RubyVM::ZJIT.enabled?)
+  RubyVM::YJIT.enable
+end
+
 native = Dir["#{__dir__}/native/rb2c_app.{so,bundle}"].first
 require native if native

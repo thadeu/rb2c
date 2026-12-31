@@ -28,6 +28,14 @@ RSpec.describe 'rb2c build --static', :linux, :runtime do
     expect(JSON.parse(output)).to eq('sum' => 385, 'args' => ['a', '--b'], 'c' => true)
   end
 
+  it 'has YJIT on, and RUBY_YJIT_ENABLE=0 turns it off' do
+    File.write("#{@folder}/jit.rb", 'p RubyVM::YJIT.enabled?')
+    build("#{@folder}/jit.rb")
+    answers = [{}, { 'RUBY_YJIT_ENABLE' => '0' }].map { Open3.capture2e(it, "#{@folder}/app").first }
+
+    expect(answers).to eq(["true\n", "false\n"])
+  end
+
   it 'opens no file of an installed Ruby' do
     build("#{Helpers::FIXTURES}/hello/app.rb")
     File.write("#{@folder}/loaded.rb", "require 'json'\nputs $LOADED_FEATURES, $LOAD_PATH\n")

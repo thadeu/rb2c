@@ -12,7 +12,9 @@ module RB2C
 
     def binary(name, left, right)
       types = [left.first, right.first]
-      return at(left, right) if name == :[] && Compiler::LISTS.key?(types.first)
+      return at(left, right) if name == :[] && list?(types.first)
+
+      deeper(left.last) if name == :[]
       return round(left, right) if name == :round && types.last == :int
       return compare(name, left, right) if COMPARE.include?(name)
       return integers(name, left.last, right.last) if types == [:int, :int]
@@ -101,7 +103,7 @@ module RB2C
     def unary(name, (type, value))
       return [:bool, (type == :nil).to_s] if name == :nil? && type != :any
       return temp(:bool, "#{value} #{TESTS[name]}") if TESTS.key?(name) && [:int, :float].include?(type)
-      return list_call(name, type, value) if Compiler::LISTS.key?(type)
+      return list_call(name, type, value) if list?(type)
 
       case [type, name]
       in [:int | :float, :+@] then [type, value]
@@ -176,18 +178,12 @@ module RB2C
     def at((list_type, list), (type, index))
       skip 'a list with an index that is not an integer' unless type == :int
 
-      _, place = temp(:int, "#{index} < 0 ? #{index} + RARRAY_LEN(#{list}) : #{index}")
-      give_up_if "#{place} < 0 || #{place} >= RARRAY_LEN(#{list})"
+      _, place = temp(:int, "#{index} < 0 ? #{index} + #{length(list_type, list)} : #{index}")
+
+      # As a number without a sign, one below 0 is a very large one
+      give_up_if "(uint64_t)#{place} >= (uint64_t)#{length(list_type, list)}"
 
       item(list_type, list, place)
-    end
-
-    def item(list_type, list, place)
-      _, value = temp(:any, "RARRAY_AREF(#{list}, #{place})")
-      type = Compiler::LISTS[list_type]
-      give_up_if type == :int ? "!FIXNUM_P(#{value})" : "!RB_FLOAT_TYPE_P(#{value})"
-
-      temp(type, type == :int ? "FIX2LONG(#{value})" : "RFLOAT_VALUE(#{value})")
     end
   end
 end

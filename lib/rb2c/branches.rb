@@ -66,7 +66,7 @@ module RB2C
 
       type = types.uniq.size == 1 ? types.first : tail_type(types)
       name = fresh('t')
-      @declared << "#{Compiler::C[type]} #{name};"
+      hold(type, name)
 
       ends.each do |lines, (side, value), _|
         lines << "#{name} = #{type == :any ? format(Compiler::BOX[side], value) : value};" unless side == :never
@@ -164,7 +164,7 @@ module RB2C
     def truth(type, value)
       case type
       when :bool then value
-      when :int, :float, :ints, :floats, :str then 'true'
+      when :int, :float, :str, *Lists::ITEMS.keys then 'true'
       when :nil then 'false'
       when :any then "RTEST(#{value})"
       else skip 'a condition with an unknown type'

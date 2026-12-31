@@ -37,11 +37,11 @@ A gem that is only required with an expression, such as `names.each { require it
 
 | | Normal | `--static` |
 |---|---|---|
-| Size of `puts 1` | 13.9 MB | 10.4 MB |
-| Start and end | 10.3 ms | 2.0 ms |
-| The first run | 92 ms, to open its files | 2.0 ms |
+| Size of `puts 1` | 13.9 MB | 11.7 MB |
+| Start and end | 10.3 ms | 2.2 ms |
+| The first run | 92 ms, to open its files | 2.2 ms |
 | Gems, OpenSSL, YAML, `DATA`, assets | yes | no |
-| YJIT | with `RUBY_YJIT_ENABLE=1` | no |
+| YJIT | yes | yes |
 | Runs on Alpine | yes | no |
 | Needs | Ruby 4.0 or newer | the static Ruby 4.1 of `make runtime` |
 
@@ -268,8 +268,8 @@ rb2c build --gem chunky_png --gem rqrcode_core
 | read, with a colour table | 20 ms | 6.9 ms | 20 ms |
 | write, without a filter | 23 ms | 22 ms | 23 ms |
 
-The last two are not faster. The colours come from an object, which the C cannot read, so Ruby does the work. Set
-`RUBY_YJIT_ENABLE=1` to run it with YJIT. A Rails app does not need that: Rails turns YJIT on by itself, also in a pack.
+This table is with YJIT off in rb2c. The colours of the last two come from an object, which the C cannot read, so Ruby does the work. There a
+file of rb2c has the speed of the YJIT column, because YJIT is on in it.
 
 ## What it does not bring
 

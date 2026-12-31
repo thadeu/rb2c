@@ -62,6 +62,12 @@ int
   {ints}.reduce({int}) { |$i, $i| ({int}) & 0xFFFFFFFF }
   {str}.each_byte.sum { |$i| {int} }
   {ints}.each_slice({slice}).sum { |$l| {int} }
+  {grid}[{tiny}][{tiny}]
+  {grid}[{tiny}][{int}]
+  {grid}.size
+  {grid}.first.size
+  {grid}.sum { |$l| {int} }
+  {chart}.count { |$d| {bool} }
 
 float
   ({float} + {float})
@@ -102,6 +108,9 @@ float
   {floats}.sum { |$f| {float} }
   {small}.times.sum { |$i| {float} }
   {floats}.reduce({float}) { |$f, $f| {float} }
+  {chart}[{tiny}][{tiny}]
+  {chart}.last.sum
+  {chart}.sum { |$d| {float} }
 
 bool
   ({int} < {int})
@@ -131,6 +140,9 @@ bool
   {ints}.any? { |$i| {bool} }
   {floats}.all? { |$f| {bool} }
   ({small}..{small}).none? { |$i| {bool} }
+  Array.new({small}, {bool})[{digit}]
+  {small}.times.map { |$i| {bool} }.first
+  {grid}.any? { |$l| {bool} }
 
 ints
   [{int}, {int}]
@@ -144,12 +156,31 @@ ints
   {ints}.dup
   {ints}.each_slice({slice}).map { |$l| {int} }
   {ints}.each_with_index.map { |$i, $i| {int} }
+  {grid}.map { |$l| {int} }
+  {grid}[{tiny}]
+  {grid}.last
 
 floats
   [{float}, {float}]
   {floats}.map { |$f| {float} }
   {ints}.map { |$i| {float} }
   Array.new({small}, {float})
+  {chart}.map { |$d| {float} }
+  {chart}[{tiny}]
+  {floats}.dup
+
+grid
+  [{ints}, {ints}]
+  {grid}.map { |$l| {ints} }
+  {ints}.map { |$i| {ints} }
+  Array.new({small}) { |$i| {ints} }
+  Array.new({digit}, {ints})
+  {grid}.dup
+
+chart
+  [{floats}, {floats}]
+  {chart}.map { |$d| {floats} }
+  Array.new({small}) { |$i| {floats} }
 
 str
   ({str} + {str})
@@ -224,6 +255,7 @@ loop
   {given}.each do |$i|; {turn}; end
   {given}.each_with_index do |$i, $i|; {turn}; end
   {given}.each_slice({slice}) do |$l|; {turn}; end
+  {table}.each do |$l|; {turn}; end
   $w = 0; while $_ < {small}; $_ += 1; {turn}; end
   $w = {small}; until $_ <= 0; $_ -= 1; {turn}; end
   $w = 0; loop do; $_ += 1; break if $_ > {small}; {turn}; end

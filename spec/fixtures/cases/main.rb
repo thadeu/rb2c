@@ -74,3 +74,4 @@ puts Array.new(4) { |i| Ractor.new(i) { |n| [Cases.nested(300 + n), Array.new(1_
 
 require_relative 'texts_run'
 require_relative 'arguments_run'
+require_relative 'rows_run'

@@ -21,11 +21,10 @@ module RB2C
     include Strings
     include Branches
 
-    C = { int: 'int64_t', float: 'double', bool: 'bool', nil: 'char',
-          any: 'VALUE', ints: 'VALUE', floats: 'VALUE', str: 'VALUE', }.freeze
+    C = { int: 'int64_t', float: 'double', bool: 'bool', nil: 'char', any: 'VALUE', str: 'VALUE',
+          **Lists::ITEMS.transform_values { 'VALUE' }, }.freeze
     BOX = { int: 'LL2NUM(%s)', float: 'DBL2NUM(%s)', bool: '((%s) ? Qtrue : Qfalse)', nil: 'Qnil', any: '%s',
-            ints: '%s', floats: '%s', str: '%s', }.freeze
-    LISTS = { ints: :int, floats: :float }.freeze
+            str: '%s', **Lists::ITEMS.to_h { |type, _| [type, Lists.box(type)] }, }.freeze
 
     FLOATS = { 'Math::PI' => Math::PI, 'Math::E' => Math::E, 'Float::INFINITY' => Float::INFINITY,
                'Float::EPSILON' => Float::EPSILON, 'Float::NAN' => Float::NAN, 'Float::MAX' => Float::MAX, }.freeze
@@ -37,34 +36,44 @@ module RB2C
     class Conflict < StandardError
     end
 
-    # `[]` was taken as a list of integers, and then it got a float.
+    # `[]` was taken as a list of integers, and then it got something else.
     class Retype < StandardError
+      attr_reader :node, :type
+
+      def initialize(node, type)
+        @node = node
+        @type = type
+        super('needs another type')
+      end
     end
 
     # What can go from one method in C to another. An argument that the call does not give is :missing, and then the
     # other method makes the default.
-    PASSED = [:int, :float, :ints, :floats, :str, :nil, :any, :missing].freeze
+    PASSED = [:int, :float, :str, :nil, :any, :missing, *Lists::ITEMS.keys].freeze
 
     # What can be in a default, besides operators.
     PLAIN = [Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode, Prism::NilNode, Prism::StringNode,
              Prism::ArrayNode, Prism::ParenthesesNode, Prism::StatementsNode, Prism::LocalVariableReadNode,
              Prism::ArgumentsNode,].freeze
 
-    Variable = Struct.new(:c, :type, :owned)
+    Variable = Struct.new(:c, :type, :owned, :origin)
 
-    def self.name(method, types) = "m#{method.id}_#{types.map { it.to_s[0] + it.to_s[-1] }.join('_')}"
+    def self.name(method, types) = "m#{method.id}_#{types.join('_')}"
 
-    # `known` gives the variant of another method, and compiles it if needed.
-    def initialize(program, method, types, known)
+    # `known` gives the variant of another method, and compiles it if needed. With `raw`, the lists that the method
+    # makes are the ones of c/lists.c, and not arrays.
+    def initialize(program, method, types, known, raw: true)
       @program = program
       @method = method
       @types = types
       @known = known
+      @raw = raw
+      @empties = {}.compare_by_identity
     end
 
     def call(&progress)
       @progress = progress
-      @empty = :ints
+      tried = []
       ret = nil
 
       begin
@@ -72,10 +81,12 @@ module RB2C
       rescue Conflict
         ret = :any
         retry
-      rescue Retype
-        skip 'a list of two types' if @empty == :floats
+      rescue Retype => e
+        one = [e.node.node_id, e.type]
+        skip 'a list of two types' if tried.include?(one)
 
-        @empty = :floats
+        tried << one
+        @empties[e.node] = e.type
         retry
       end
     end
@@ -95,6 +106,8 @@ module RB2C
       @loops = false
       @owned = []
       @literals = []
+      @origins = {}
+      @held = []
       @reads = @method.scope
       @writes = @method.calls.any? { it.name == :setbyte }
       @declared << 'VALUE ready = 0;' if @writes
@@ -116,6 +129,7 @@ module RB2C
         next if type == :missing
 
         variable = Variable.new(fresh('a'), type)
+        @held << variable.c if raw?(type)
         @scopes.last[name] = variable
         @assigned << variable
 
@@ -134,8 +148,8 @@ module RB2C
         type, value = expr(node)
         skip "the default of `#{name}`" if type == :never || @literals.include?(value)
 
-        variable = Variable.new(fresh('d'), type, owned?(value))
-        @declared << "#{C[type]} #{variable.c} = 0;"
+        variable = Variable.new(fresh('d'), type, owned?(value), @origins[value])
+        hold(type, variable.c)
         emit "#{variable.c} = #{value};"
         @scopes.last[name] = variable
         @assigned << variable
@@ -187,20 +201,35 @@ module RB2C
         {
           #{GUARD}
         #{[*@declared, *@lines].map { |line| "  #{line}" }.join("\n")}
+        yes:
+          #{held}
           return true;
+        no:
+          #{held}
+          return false;
         }
       TEXT
+    end
+
+    # The GC must not take a list while the C uses its items.
+    def held = @held.map { "RB2C_HOLD(#{it});" }.join(' ')
+
+    # A C variable that has a value from the start.
+    def hold(type, name)
+      @held << name if raw?(type)
+
+      @declared << "#{C[type]} #{name} = 0;"
     end
 
     def skip(why) = raise(Skip, why)
     def emit(line) = @lines << line
     def fresh(prefix) = "#{prefix}#{@count += 1}"
-    def give_up_if(test) = emit("if (RB_UNLIKELY(#{test})) return false;")
+    def give_up_if(test) = emit("if (RB_UNLIKELY(#{test})) goto no;")
 
     # A new C variable with this value.
     def temp(type, value)
       name = fresh('t')
-      @declared << "#{C[type]} #{name};"
+      raw?(type) ? hold(type, name) : @declared << "#{C[type]} #{name};"
       emit "#{name} = #{value};"
 
       [type, name]
@@ -208,14 +237,28 @@ module RB2C
 
     def give(type, value)
       skip 'uses a text' if @literals.include?(value)
-      raise Conflict if @ret && @ret != :any && @ret != type
+      clash(type, value) if @ret && @ret != :any && @ret != type
 
       skip 'returns an object' unless BOX.key?(type)
+      @given ||= @origins[value] if @ret.nil?
       @ret ||= type
       @progress.call(@ret)
 
       emit "*ret = #{@ret == :any ? format(BOX[type], value) : value};" unless @ret == :nil
-      emit 'return true;'
+      emit 'goto yes;'
+    end
+
+    # `return []` says nothing of what the list has, so it takes the type of the other `return`.
+    def clash(type, value)
+      if raw?(type) && raw?(@ret)
+        retype(value, @ret)
+        raise Retype.new(@given.node, type) if @given&.node
+      end
+
+      # The caller can use an Array of the user and a new one in the same way
+      skip 'returns two kinds of lists' if list?(type) && list?(@ret) && raw?(type) != raw?(@ret)
+
+      raise Conflict
     end
 
     def capture
@@ -335,13 +378,15 @@ module RB2C
 
       value = temp(variable.type, variable.c)
 
+      @origins[value.last] = variable.origin
+
       variable.owned ? own!(value) : value
     end
 
     def write(name, type, value)
       return [:never, nil] if type == :never
 
-      skip "`#{name}` can be nil" unless [:int, :float, :bool, :ints, :floats, :str].include?(type)
+      skip "`#{name}` can be nil" unless [:int, :float, :bool, :str].include?(type) || list?(type)
       skip 'uses a text' if @literals.include?(value)
 
       # What was nil can get a type, when it is for all that comes after
@@ -349,12 +394,20 @@ module RB2C
 
       variable = find(name) || declare(name, type, owned: owned?(value))
       skip "`#{name}` is a new object, and then another one" if variable.owned && !owned?(value)
-      skip "`#{name}` is #{variable.type} and then #{type}" unless variable.type == type
+      change_type(name, variable, type, value) unless variable.type == type
 
+      variable.origin ||= @origins[value]
       emit "#{variable.c} = #{value};"
       @assigned |= [variable]
 
       [type, value]
+    end
+
+    def change_type(name, variable, type, value)
+      retype(value, variable.type) if list?(type) && list?(variable.type)
+      raise Retype.new(variable.origin.node, type) if list?(type) && variable.origin&.node
+
+      skip "`#{name}` is #{variable.type} and then #{type}"
     end
 
     # limit ||= 10, where the type says if it is nil
@@ -367,7 +420,7 @@ module RB2C
 
     def declare(name, type, owned: false)
       variable = Variable.new(fresh('v'), type, owned)
-      @declared << "#{C[type]} #{variable.c} = 0;"
+      hold(type, variable.c)
 
       @scopes.last[name] = variable
     end
@@ -454,7 +507,7 @@ module RB2C
       return edge_of(node.name, node.receiver.elements) if small && [:max, :min].include?(node.name)
 
       receiver = expr(node.receiver)
-      return pack(receiver.last, list.first) if node.name == :pack && receiver.first == :ints
+      return pack(array(*receiver), list.first) if node.name == :pack && [:ints, :raw_ints].include?(receiver.first)
 
       args = list.map { |arg| expr(arg) }
       return string_call(node.name, receiver, args, list.first) if receiver.first == :str
@@ -468,7 +521,7 @@ module RB2C
 
     # Ruby runs the method from the start, and raises.
     def give_up
-      emit 'return false;'
+      emit 'goto no;'
 
       [:never, nil]
     end
@@ -514,7 +567,7 @@ module RB2C
       name, ret = @known.call(method, types)
       @calls << [method, types]
       result = fresh('t')
-      @declared << "#{C[ret]} #{result};"
+      hold(ret, result)
       give_up_if "!#{name}(#{['run', 'self', *args.filter_map(&:last), "&#{result}"].join(', ')})"
       reload
 

@@ -15,6 +15,7 @@ app.rb ── Program ── Unit ── Compiler ── app.c ── gcc ──
 | `compiler.rb` | the C of one method for one list of types |
 | `numbers.rb`, `branches.rb`, `loops.rb`, `lists.rb`, `strings.rb` | the operations, `if` and `case`, the blocks that become loops, the lists and the strings |
 | `c/head.c` | what C does in another way than Ruby: `/`, `%`, `**`, the sum of floats |
+| `c/lists.c` | the lists that the C makes, and the lists of lists of the user |
 | `c/values.c` | what comes from Ruby: `@variables`, constants and strings, and how to put a string back |
 | `c/hook.c` | puts the C in the place of the Ruby method |
 | `builder.rb`, `bytecode.rb`, `boot.rb`, `c/main.c` | the extension, and the binary of `--static` |
@@ -88,14 +89,28 @@ So Ruby makes the defaults and raises the errors of the arguments, and `arity` a
 To go from Ruby into C has a cost. A small method, such as `a + b`, would be slower. So only a method with a loop, one that calls itself, or
 one that calls those gets a hook. The small ones are still compiled, because C can call them.
 
+## Lists
+
+A list of the user is an Array of Ruby, and the C looks at the type of each item when it reads it. In a list of lists, it looks at each row too.
+
+A list that the method makes is another thing. Nobody sees it before the `return`, so it is not an Array: it is a row of numbers of 8 bytes, one
+after the other, as in C. The GC of Ruby takes care of its memory. At the `return` it becomes an Array. When two places have the same row, they
+have the same Array too. A list of the user and a new one in the same variable do not fit together, and then the new one is an Array from the
+start.
+
+`[]` does not say what goes in. The compiler takes it as a list of integers. When it finds something else, it starts the method again, with the
+right type for that `[]`.
+
 ## Loops and recursion
 
-Every loop looks for signals from time to time. Without it, a `Timeout` would not work, and the GC of other Ractors would wait. A recursion
+Every loop looks for signals from time to time. Without it, a `Timeout` would not work, and the GC of other Ractors would wait. To look is a call
+to Ruby, and gcc cannot keep a value in a register around a call. So each loop is two: the one inside makes 1024 turns with no call, and the one
+outside looks. A short loop inside of others adds its turns to the same number. A recursion
 looks at the size of the stack, and gives up before the end of it: Ruby then raises its `SystemStackError`.
 
 ## The binary of --static
 
-`runtime/Dockerfile` builds a static CRuby without JIT. `rb2c build --static` then adds the C, and the bytecode of the app and of the files that it
+`runtime/Dockerfile` builds a static CRuby with YJIT. `rb2c build --static` then adds the C, and the bytecode of the app and of the files that it
 requires. `boot.rb` changes `require` to look inside the binary first.
 
 The libc is not inside. A binary made on Debian 13 needs a Linux with the same glibc, or newer.

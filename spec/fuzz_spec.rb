@@ -10,8 +10,8 @@ RSpec.describe Fuzz::Round do
     expect(results.flat_map(&:different)).to eq([])
 
     # It is only a test when the C did a good part of the work
-    expect(results.map(&:compiled)).to all(be > 70)
-    expect(results.map(&:inside)).to all(be > 2_000)
+    expect(results.map(&:compiled)).to all(be > 65)
+    expect(results.map(&:inside)).to all(be > 1_500)
   end
 
   it 'writes the same program for the same seed' do

@@ -24,12 +24,13 @@ module Fuzz
       float: ['0.0', '1.0', '0.5', '-1.5', '2.0', '0.1', '100.0', '9_007_199_254_740_992.0', 'Math::PI'],
       bool: ['({atom} < {atom})', '({atom} > {digit})', '(@q < {real})'],
       ints: ['TABLE', '[1, 2, 3]'], floats: ['CURVE', '[0.5, 1.5]'], str: ["'abc'", "''.b"],
+      grid: ['GRID', '[[1, 2], [3]]'], chart: ['CHART', '[[0.5], [1.5, 2.5]]'],
     }.freeze
 
     HELPERS = /helper|curve|deep|optional|named/
-    KINDS = [:int, :int, :float, :ints, :floats, :str].freeze
+    KINDS = [:int, :int, :float, :ints, :floats, :str, :grid, :chart].freeze
 
-    NEW = { 'i' => :int, 'f' => :float, 'l' => :ints, 'w' => :int }.freeze
+    NEW = { 'i' => :int, 'f' => :float, 'l' => :ints, 'd' => :floats, 'w' => :int }.freeze
 
     attr_reader :methods
 
@@ -68,6 +69,7 @@ module Fuzz
         "def named(n, by: 2, limit: nil)\n  limit ||= 100\n  [n, limit].min - by\nend\n" \
         "def deep(n, x) = n <= 0 ? x : deep(n - 1, x * 3 + n)\n" \
         "TABLE = [3, 1, 4, 1, 5, 9, 2, 6].freeze\nCURVE = [0.5, -1.25, 3.0].freeze\n" \
+        "GRID = [[1, 2, 3], [4, 5, 6]].freeze\nCHART = [[0.5, 1.5].freeze, [2.5]].freeze\n" \
         'def initialize(p, q) = (@p = p; @q = q)'
     end
 
@@ -101,7 +103,9 @@ module Fuzz
     end
 
     def locals
-      [[:int, nil], [:float, nil], [:ints, '[]'], [:str, "''.b"]].first(@random.rand(1..4)).map do |kind, empty|
+      chosen = self.class::LOCALS.to_a.sample(@random.rand(0..3), random: @random)
+
+      [[:int, nil], [:float, nil], *chosen].map do |kind, empty|
         line = "#{name = fresh} = #{empty || write(kind, 1)}"
         @mine << [name, kind]
         @seen << [name, kind]
@@ -114,7 +118,7 @@ module Fuzz
 
     def pick(list) = list.sample(random: @random)
 
-    def any(depth) = write(pick([:int, :int, :float, :bool, :ints, :floats, :str]), depth)
+    def any(depth) = write(pick([:int, :int, :float, :bool, :ints, :floats, :str, :grid, :chart]), depth)
 
     # Some code that gives this kind of value.
     def write(kind, depth)
@@ -179,6 +183,8 @@ module Fuzz
 
     def some_given(_) = pick(['TABLE', '[4, 5, 6]', *names(@given, :ints)])
 
+    def some_table(_) = pick(['GRID', '[[4, 5], [6]]', *names(@given, :grid)])
+
     def some_text(_) = pick(["'text'", *names(@given, :str)])
 
     def names(list, kind) = list.filter_map { |name, one| name if one == kind }
@@ -196,7 +202,15 @@ module Fuzz
       return some_set(depth) unless name
       return pick(["#{name} << (#{write(:int, depth)} & 255)", "#{name} << #{some_text(0)}"]) if kind == :str
 
-      pick(["#{name} << #{write(:int, depth)}", "#{name}[#{some_digit(0)}] = #{write(:int, depth)}"])
+      pick(changes(name, self.class::LISTS[kind], depth))
+    end
+
+    def changes(name, item, depth)
+      inside = self.class::LISTS[item]
+      list = ["#{name} << #{write(item, depth)}", "#{name}[#{some_digit(0)}] = #{write(item, depth)}"]
+      list << "#{name}[#{fill('{tiny}', 0)}][0] = #{write(inside, depth)}" if inside
+
+      list
     end
 
     # A change of a string of the user, which the C has to take back when it gives up.

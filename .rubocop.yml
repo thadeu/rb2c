@@ -67,6 +67,8 @@ Style/Semicolon:
 # The compiler is tables: one `case` with a line for each kind of node, or for each operation.
 Metrics:
   Exclude:
+    # It cannot change: the numbers of Spinel are of this code
+    - 'bench/calc/calc.rb'
     - 'lib/rb2c/branches.rb'
     - 'lib/rb2c/compiler.rb'
     - 'lib/rb2c/lists.rb'

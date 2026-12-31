@@ -4,6 +4,11 @@
 
 The first version, an experiment.
 
+- YJIT is on in every file of rb2c, also with `--static`, and in `rb2c run`. `RUBY_YJIT_ENABLE=0` turns it off.
+- Lists of lists can be C: `a[i][k]`, `a.map { |row| row.sum }`, and new ones as `Array.new(n) { Array.new(n, 0.0) }`. Two matrices of 120 x 120 take
+  1.9 ms, and not 66 ms.
+- The lists that a method makes are numbers in C until the `return`, and no more an object for each item. They can also have `true` and `false`.
+- `make calc` compares with the numbers of Spinel, and keeps each run in `bench/calc`.
 - `rb2c ext` compiles the methods that calculate, and makes an extension for the Ruby that runs.
 - A method can have defaults and keywords. Ruby still reads the arguments, so its errors, `arity` and `parameters` are the same.
 - `rb2c build main.rb` makes one file from a script, with the Ruby and the gems that are installed. It takes what the script requires, or all of
@@ -31,7 +36,7 @@ The first version, an experiment.
 - `rb2c help build`, and a shorter `rb2c help`.
 - A file that rb2c made before, and its `.data` folder, never go into a new one.
 - `install.sh`, for Linux and for a Mac, and a formula of Homebrew.
-- `rb2c build --static` makes a smaller binary, with a static CRuby inside and no JIT.
+- `rb2c build --static` makes a smaller binary, with a static CRuby inside.
 - `rb2c build folder` makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries of the system and the app.
   `--command` picks what it runs, and `--lib` adds a library that a gem opens by itself.
 - **All the folder goes into the pack, and `.rb2cignore` says what stays out**, with the rules of a `.gitignore`. rb2c leaves nothing out by

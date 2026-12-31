@@ -24,10 +24,11 @@ module RB2C
 
     TEST = { int: 'FIXNUM_P(%s)', float: 'RB_FLOAT_TYPE_P(%s)',
              ints: 'rb2c_list(%s, true)', floats: 'rb2c_list(%s, false)',
+             int_rows: 'rb2c_table(%s, true)', float_rows: 'rb2c_table(%s, false)',
              str: 'rb2c_text(%s)', nil: 'NIL_P(%s)', any: 'true', }.freeze
 
     OPEN = { int: 'FIX2LONG(%s)', float: 'RFLOAT_VALUE(%s)', ints: '%s', floats: '%s',
-             str: '%s', nil: '0', any: '%s', }.freeze
+             int_rows: '%s', float_rows: '%s', str: '%s', nil: '0', any: '%s', }.freeze
 
     attr_reader :program, :skipped
 
@@ -49,8 +50,11 @@ module RB2C
       @entries ||= called_by_ruby.select { |method, list| method.place && list.any? { heavy?(it) } }
     end
 
+    # What only C gives to C.
+    INSIDE = [:missing, *Lists::RAW.values].freeze
+
     # Ruby gives all the arguments, also the ones with a default.
-    def called_by_ruby = variants.reject { it.types.include?(:missing) }.group_by(&:method)
+    def called_by_ruby = variants.reject { it.types.intersect?(INSIDE) }.group_by(&:method)
 
     def variants = @done.values.grep(Variant)
     def compiled = variants.map(&:method).uniq
@@ -62,7 +66,7 @@ module RB2C
       methods = [*list.map { "#{prototype(it)};" }, *list.map { guarded(it) }, *calls]
 
       # After the methods, because they say which constants they use
-      [part('head'), @program.constant_table, part('values'), *methods, table, part('hook')].join("\n")
+      [part('head'), @program.constant_table, part('values'), part('lists'), *methods, table, part('hook')].join("\n")
     end
 
     # The same source, with a call around each compiled `def`. No line moves.
@@ -179,8 +183,21 @@ module RB2C
     end
 
     def attempt(method, types, key)
+      write(method, types, key, true)
+    rescue Skip => e
+      @progress.delete(key)
+
+      begin
+        write(method, types, key, false)
+      rescue Skip
+        raise e
+      end
+    end
+
+    def write(method, types, key, raw)
       seen = nil
-      variant = Compiler.new(@program, method, types, method(:known)).call { |type| seen = @progress[key] ||= type }
+      compiler = Compiler.new(@program, method, types, method(:known), raw:)
+      variant = compiler.call { |type| seen = @progress[key] ||= type }
       expected = @guess[key] || seen
       raise Skip, 'a recursion with two types' if @used.include?(key) && variant.ret != expected
 

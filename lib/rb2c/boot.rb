@@ -39,6 +39,9 @@ module Kernel
   private :require, :require_relative, :rb2c_require, :rb2c_relative
 end
 
+# As in a pack: what stays in Ruby gets the JIT
+RubyVM::YJIT.enable if defined?(RubyVM::YJIT) && ENV['RUBY_YJIT_ENABLE'] != '0'
+
 # Nothing comes from a Ruby of the machine
 $LOAD_PATH.replace(["#{RB2C::ROOT}/lib"])
 $0 = 'app'

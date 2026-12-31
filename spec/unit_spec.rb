@@ -68,9 +68,21 @@ RSpec.describe RB2C::Unit do
       'makes a list' => "def x(n)\n  out = []\n  n.times { |i| out << i }\n  out\nend",
       'reads a table' => "ALPHABET = 'abc'\ndef x(n) = n.times.sum { |i| ALPHABET.getbyte(i % 3) }",
       'reads a constant that it only knows when it runs' => "X = B::X\ndef x(n) = n.times.sum { |i| i + X }",
+      'reads a list of lists' => 'def x(a, k) = a.sum { |row| row[k] }',
+      'reads an item of an item' => 'def x(a, n) = n.times.sum { |i| a[i][0] * a.first.size }',
+      'makes a list of lists' => 'def x(n) = Array.new(n) { |i| Array.new(n) { |j| i * j * 0.5 } }',
+      'fills lists that start empty' => "def x(n)\n  a = Array.new(3) { [] }\n  n.times { a[it % 3] << 1.5 }\n  a\nend",
+      'makes a list of true and false' => "def x(n)\n  a = Array.new(n, true)\n  n.times { a[it] = false }\n  a\nend",
+      'reads a table of tables' => "GRID = [[1, 2], [3, 4]].freeze\ndef x(n) = n.times.sum { |i| GRID[i % 2][0] }",
       'takes an argument that it does not use' => 'def x(n, _other) = n.times.sum { |i| i }',
     }.each do |what, code|
       it(what) { expect(in_c(code)).to eq(['Object#x']) }
+    end
+
+    it 'gives a row to another method' do
+      code = "def row(list) = list.sum { |i| i * 2 }\ndef x(a) = a.size.times.sum { |i| row(a[i]) }"
+
+      expect(in_c(code)).to eq(['Object#row', 'Object#x'])
     end
 
     {

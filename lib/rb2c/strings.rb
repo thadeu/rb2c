@@ -27,7 +27,7 @@ module RB2C
     # A new value from a function of head.c, or a call that gives up.
     def ask(type, function, *args)
       name = fresh('t')
-      @declared << "#{Compiler::C[type]} #{name};"
+      hold(type, name)
       give_up_if "!#{function}(#{[*args, "&#{name}"].join(', ')})"
 
       [type, name]

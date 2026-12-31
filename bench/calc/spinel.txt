@@ -1,0 +1,8 @@
+option 15.9
+primes 9.1
+mandel 7.5
+fib 0.0133
+loudness 1.1
+crc 1.9
+matrix 1.5
+words 5.9

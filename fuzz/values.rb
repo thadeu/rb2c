@@ -18,14 +18,19 @@ module Fuzz
 
     # Frozen, or one `<<` and then some `*= 31` need all the memory
     WRONG = ['nil', "''.freeze", ':a', '[].freeze', '1.5', '2', '2**70', 'true', 'Float::NAN'].freeze
-    MIXED = [*WRONG, '[1, nil]', '[1, 2.5]', '[nil]', "['a']"].freeze
-    LISTS = { ints: :int, floats: :float }.freeze
+    MIXED = [*WRONG, '[1, nil]', '[1, 2.5]', '[nil]', "['a']", '[[]]', '[[1], nil]', '[[1], [2.5]]'].freeze
+    # What a method can start with
+    LOCALS = { ints: '[]', str: "''.b", floats: '[0.5]', grid: '[[1]]', chart: '[[0.5]]' }.freeze
+    LISTS = { ints: :int, floats: :float, grid: :ints, chart: :floats }.freeze
 
     private
 
+    # A list of lists is shorter
+    def list(item) = "[#{Array.new(@random.rand(LISTS.key?(item) ? 4 : 7)) { value(item) }.join(', ')}]"
+
     def value(kind)
       return pick(LISTS.key?(kind) ? MIXED : WRONG) if @random.rand < 0.03
-      return "[#{Array.new(@random.rand(7)) { value(LISTS[kind]) }.join(', ')}]" if LISTS.key?(kind)
+      return list(LISTS[kind]) if LISTS.key?(kind)
 
       one = pick((@random.rand < 0.85 ? USUAL : EDGE)[kind])
       return one unless kind == :str

@@ -437,6 +437,12 @@ static void open_files(struct source *s, const char *root)
 
     take(s, name, head[2]);
     name[head[2]] = 0;
+
+    /* Bytes that changed can still be a correct gzip, but they are not a name */
+    if (head[0] != 'd' && head[0] != 'l' && head[0] != 'f') stop("the file is damaged");
+
+    if (!name[0] || strlen(name) != head[2]) stop("the file is damaged");
+
     join(path, "%s/%s", root, name);
 
     if (head[0] == 'd') {

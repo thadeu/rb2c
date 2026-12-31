@@ -11,12 +11,13 @@ works, with the speed of Ruby.
 
 | | |
 |---|---|
-| Values | Integer (64 bits), Float, `true`, `false`, strings, lists of integers or of floats, and an `@variable` with one of these. An argument can be `nil` when the method asks for it, as in `x ? 1 : 0` |
+| Values | Integer (64 bits), Float, `true`, `false`, strings, lists of integers or of floats, lists of these lists, and an `@variable` with one of these. An argument can be `nil` when the method asks for it, as in `x ? 1 : 0` |
 | Code | `if`, `unless`, `case` with numbers, ranges and strings, `for`, `raise`, `tap`, `while`, `until`, `loop`, `break`, `next`, `return`, `&&`, `\|\|`, `a, b = b, a + 1` |
 | Arguments | required, with a default (`b = 2`), and keywords (`by:`, `by: 2`). The line `max \|\|= 10` can give a value to one that is `nil` |
 | Blocks | `times`, `upto`, `downto`, `each`, `each_with_index`, `sum`, `count`, `any?`, `all?`, `none?`, `reduce(start)`, `inject(start)`, `map`, `each_slice`, `each_byte`, and two together, such as `list.each_slice(3).map` or `n.times.sum` |
 | Lists | `[]`, `size`, `empty?`, `first`, `last`, `max`, `min`, `sum`, `dup`, `Array.new(size, number)`, `Array.new(size) { }` |
-| New lists | `[]`, `[a, b]`, `<<`, `push`, `list[i] = x`, `list[i] += 1`, only on a list that the method made |
+| Lists of lists | `a[i][k]`, `a.first.size`, `a.each { \|row\| }`, `a.map { \|row\| row.sum }`, one level deep. For an argument, the rows are all of integers or all of floats, and the first one is not empty |
+| New lists | `[]`, `[a, b]`, `[[1, 2], [3]]`, `<<`, `push`, `list[i] = x`, `list[i] += 1`, `rows[i][k] = x`, only on a list that the method made. These can also have `true` and `false` |
 | Strings | `getbyte`, `setbyte`, `bytesize`, `each_byte`, `bytes`, `size`, `empty?`, `byteslice(from, size)`, `text[i]`, `reverse`, `b`, `dup`, `+`, `*`, `==`, `unpack` |
 | New strings | `''.b`, `+''`, `String.new`, `<<` of a byte or a string, `pack`. The formats are `C* c* n* N* v* V*` |
 | Numbers | `+ - * / % **`, `& \| ^ ~ << >>`, comparisons, `div`, `modulo`, `fdiv`, `abs`, `succ`, `pred`, `floor`, `ceil`, `round`, `round(digits)`, `truncate`, `to_i`, `to_f`, `zero?`, `positive?`, `negative?`, `even?`, `odd?`, `nan?`, `finite?` |
@@ -28,9 +29,9 @@ works, with the speed of Ruby.
 | | |
 |---|---|
 | Arguments | `*list`, `**options`, `&block`, `...` and `(a, b)`. Also `yield`, lambdas and `super`. A call to a block of Ruby would only save about 7 ns |
-| Values | hashes, symbols, `BigDecimal`, dates and other objects, lists of other things, and an integer in the code with more than 64 bits |
+| Values | hashes, symbols, `BigDecimal`, dates and other objects, lists of other things, lists of lists of lists, and an integer in the code with more than 64 bits |
 | Text | `"a#{b}"`, `to_s`, `split`, `gsub`, and a method that returns a text of the code, such as `'yes'` |
-| Lists | `select`, `sort`, `zip`, `each_with_object`, `step`, `reduce` without a start, `inject(:+)`, `list[0, 3]` |
+| Lists | to put a row of an argument into a new list, `transpose`, `flatten`, `select`, `sort`, `zip`, `each_with_object`, `step`, `reduce` without a start, `inject(:+)`, `list[0, 3]` |
 | Numbers | `divmod`, `clamp`, `between?`, `gcd`, `digits`, `<=>`, `Math.log2` |
 | Code | `rescue`, `ensure`, `@x \|\|= 1`, `a, b = list`, and a variable that is an Integer and then a Float |
 | Changes | a method that writes an `@variable`, or that adds to a string or a list that it did not make |
@@ -86,7 +87,7 @@ An item of a list that another thread changes in the middle of a loop can be see
 - Programs such as `ffmpeg` do not go in, and some libraries need `--lib`: see [what it does not bring](apps.md#what-it-does-not-bring).
 - It has the time zones only when the app has the gem `tzinfo`, as Rails does. Without it, `ENV['TZ'] = 'America/Sao_Paulo'` gives **UTC**, and
   no error, on a machine without `/usr/share/zoneinfo`, such as Alpine.
-- YJIT is there, and off, as in Ruby. Rails turns it on by itself. For the rest, set `RUBY_YJIT_ENABLE=1`.
+- YJIT is on, for what stays in Ruby. `RUBY_YJIT_ENABLE=0` turns it off. For ZJIT, set `RUBY_ZJIT_ENABLE=1`, if the Ruby of the build has it.
 - Nothing is encrypted: who has the file can read the code.
 - It does not start from a folder with a space in its path, because Ruby cannot. `RB2C_DATA` gives another folder.
 
@@ -96,5 +97,4 @@ An item of a list that another thread changes in the middle of a loop can be see
 - No gems, and no OpenSSL, YAML, Fiddle, PTY or Readline. The build stops when the script asks for one by name.
 - `require` needs a text, not an expression: with one, the build goes on, and the program stops when it gets there.
 - `DATA` and `__END__` do not work.
-- No YJIT: what stays in Ruby runs in the interpreter.
 - The libc is not inside: it needs a Linux with the same glibc as the build, or newer. It does not run on Alpine.

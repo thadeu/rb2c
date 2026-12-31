@@ -259,6 +259,13 @@ RSpec.describe RB2C::Packer do
     expect([packed.first, packed(env: { 'RB2CMAXPROCS' => '2' }).first]).to eq(["nil\n", "\"2\"\n"])
   end
 
+  it 'has YJIT on, and RUBY_YJIT_ENABLE=0 turns it off' do
+    File.write("#{app}/bin/server", 'p RubyVM::YJIT.enabled?')
+    pack(command: ['bin/server'])
+
+    expect([{}, { 'RUBY_YJIT_ENABLE' => '0' }].map { packed(env: it).first }).to eq(["true\n", "false\n"])
+  end
+
   it 'says that Ruby cannot start in a folder with a space' do
     pack(command: ['bin/server'])
 

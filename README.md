@@ -141,10 +141,10 @@ The `Dockerfile`, the database, jobs, Compose and a new version, step by step: *
 | Your app has | Ruby | YJIT | rb2c |
 |---|---|---|---|
 | 100 embeddings of 1536 numbers, cosine | 9.6 ms | 3.0 ms | **407 µs** |
-| the nearest of 10,000 places | 1.0 ms | 417 µs | **53 µs** |
+| the nearest of 10,000 places | 1.0 ms | 417 µs | **47 µs** |
 | the payment of a loan, 360 months | 1.1 ms | 397 µs | **42 µs** |
-| moving average of 5000 prices, 30 days | 4.0 ms | 1.1 ms | **283 µs** |
-| two texts of 220 letters, Levenshtein | 4.8 ms | 940 µs | **204 µs** |
+| moving average of 5000 prices, 30 days | 4.0 ms | 1.1 ms | **225 µs** |
+| two texts of 220 letters, Levenshtein | 4.8 ms | 940 µs | **70 µs** |
 
 Also risk, statistics, simulations, sound, images, checksums and encodings. [More numbers](docs/benchmarks.md#what-a-normal-app-calculates).
 
@@ -222,7 +222,7 @@ The program of the primes and the others above, as one file:
 | Rust | | 0.4 MB | 391 µs |
 | Go | | 1.6 MB | 553 µs |
 
-A `--static` binary has CRuby inside, and no gems. That part is built once, in about a minute.
+A `--static` binary has CRuby inside, and no gems. That part is built once, in about three minutes.
 
 ## Commands
 

@@ -7,19 +7,60 @@ module RB2C
     PLAIN = [:each, :times, :upto, :downto, :loop, :each_with_index, :each_slice, :each_byte].freeze
     LINKS = [:times, :upto, :downto, :each_with_index, :each_slice, :each_byte].freeze
 
+    TURNS = 1024
+
     Jump = Data.define(:stop, :following, :value, :types)
 
     private
 
     def looped?(node) = (FOLDS + PLAIN).include?(node.name) && node.block.is_a?(Prism::BlockNode)
 
-    # Lets Ruby run its signals, timeouts and GC of other Ractors.
-    def poll
+    # A loop in C. It stops after TURNS turns, looks for signals, and goes on. So the loop inside has no call to Ruby,
+    # and gcc can keep in registers what does not change.
+    def turns(test, step, &)
+      left = fresh('left')
+      @declared << "int64_t #{left};"
+      emit "#{left} = #{TURNS};"
+
+      blocks(test, [*test, "#{left} > 0"].join(' && '), [*step, "#{left}--"].join(', '),
+             ["#{TURNS} - #{left}", "#{left} = #{TURNS}"], &)
+    end
+
+    # The same from `index` up to `to`, where the index counts too. A list can get shorter when other Ruby code runs, so
+    # only a number that stays is asked once in each block.
+    def climb(index, to, test = "#{index} < #{to}", last = to, &)
+      from, stop = Array.new(2) { fresh('p') }
+      @declared << "int64_t #{from}, #{stop};"
+      emit "#{from} = #{index};"
+
+      first = "#{stop} = #{index} < #{last} - #{TURNS} ? #{index} + #{TURNS} : #{last};"
+      inside = [*(test unless to.match?(/\At\d+\z/)), "#{index} < #{stop}"].join(' && ')
+
+      blocks(test, inside, "#{index}++", ["#{index} - #{from}", "#{from} = #{index}"], first, &)
+    end
+
+    # `spent` is the C that says how many turns there were, and the C that starts to count again.
+    def blocks(test, inside, step, spent, first = nil)
       @loops = true
+      ticks
 
-      return emit 'if (RB_UNLIKELY((++ticks & 1023) == 0)) rb_thread_check_ints();' if @outside.empty? && !@writes
+      emit "for (; #{test}; ) {"
+      emit first if first
+      emit "for (; #{inside}; #{step}) {"
+      yield
+      emit '}'
+      poll(spent)
+      emit '}'
 
-      emit 'if (RB_UNLIKELY((++ticks & 1023) == 0)) {'
+      spent
+    end
+
+    # Lets Ruby run its signals, timeouts and GC of other Ractors. A short loop inside of others counts too.
+    def poll((turns, again))
+      emit "ticks += #{turns};"
+      emit "#{again};"
+      emit "if (RB_UNLIKELY(ticks >= #{TURNS})) {"
+      emit 'ticks = 0;'
       emit 'rb_thread_check_ints();'
       reload
       emit '}'
@@ -30,25 +71,29 @@ module RB2C
     def while_loop(node)
       skip 'begin ... end while' if node.begin_modifier?
 
-      ticks
-      jump = Jump.new(fresh('stop'), fresh('next'), nil, [])
-      emit 'for (;;) {'
-
-      maybe do
+      without_end do |jump|
         test = condition(node.predicate)
-        emit "if (#{'!' if node.is_a?(Prism::WhileNode)}(#{test})) break;"
+        emit "if (#{'!' if node.is_a?(Prism::WhileNode)}(#{test})) goto #{jump.stop};"
         inside(jump) { statement(node.statements) }
       end
 
-      close_loop(jump)
       nil
     end
 
-    def close_loop(jump)
-      emit "#{jump.following}: (void)0;"
-      poll
-      emit '}'
+    def without_end
+      jump = Jump.new(fresh('stop'), fresh('next'), nil, [])
+
+      spent = turns(nil, nil) do
+        maybe { yield jump }
+        emit "#{jump.following}: (void)0;"
+      end
+
+      close(jump, spent)
+    end
+
+    def close(jump, spent)
       emit "#{jump.stop}: (void)0;"
+      poll(spent)
     end
 
     def inside(jump)
@@ -88,7 +133,6 @@ module RB2C
 
     # A call with a block, as a C loop.
     def each_loop(node, value)
-      ticks
       return forever(node, value) if node.name == :loop && node.receiver.nil?
 
       skip "calls `#{node.name}`" unless node.receiver
@@ -111,9 +155,8 @@ module RB2C
     def for_loop(node, value)
       skip 'uses `for` with more variables' unless node.index.is_a?(Prism::LocalVariableTargetNode)
 
-      ticks
       source = go_through(node.collection, :each, [])
-      type = source[:list] ? Compiler::LISTS[source[:list].first] : :int
+      type = source[:list] ? Lists::ITEMS[source[:list].first] : :int
 
       # The variable goes on after the loop, but an empty loop does not give it a value
       find(node.index.name) || declare(node.index.name, type)
@@ -125,12 +168,9 @@ module RB2C
     def forever(node, value)
       skip 'uses what `loop` returns' if value
 
-      jump = Jump.new(fresh('stop'), fresh('next'), nil, [])
-      emit 'for (;;) {'
       @scopes << {}
-      maybe { inside(jump) { statement(node.block.body) } }
+      without_end { |jump| inside(jump) { statement(node.block.body) } }
       @scopes.pop
-      close_loop(jump)
 
       [:nil, '0']
     end
@@ -158,7 +198,7 @@ module RB2C
       return range(receiver) if receiver.is_a?(Prism::RangeNode)
 
       from = expr(receiver)
-      return items(name, list, *from) if Compiler::LISTS.key?(from.first)
+      return items(name, list, *from) if list?(from.first)
       return each_byte(name, from) if from.first == :str
 
       skip "`#{name}` of #{from.first}" unless from.first == :int && PLAIN.include?(name)
@@ -200,7 +240,7 @@ module RB2C
     end
 
     def items(name, args, type, list)
-      source = { from: 'INT64_C(0)', to: "RARRAY_LEN(#{list})", exclusive: true, list: [type, list],
+      source = { from: 'INT64_C(0)', to: length(type, list), exclusive: true, list: [type, list],
                  self: [type, list], }
       return source.merge(index: name == :each_with_index) unless name == :each_slice
 
@@ -209,7 +249,7 @@ module RB2C
 
       # A size of 0 is an ArgumentError
       give_up_if "#{size} <= 0"
-      _, size = temp(:int, "#{size} > RARRAY_LEN(#{list}) ? RARRAY_LEN(#{list}) + 1 : #{size}")
+      _, size = temp(:int, "#{size} > #{length(type, list)} ? #{length(type, list)} + 1 : #{size}")
 
       source.merge(slice: size)
     end
@@ -217,29 +257,33 @@ module RB2C
     def run(node, source, value: nil, extra: nil)
       jump = Jump.new(fresh('stop'), fresh('next'), value, [])
       _, index = temp(:int, source[:from])
-      test, step = direction(source)
 
       # The end cannot overflow: INT64_MAX is far from any list or range that ends
-      give_up_if "#{source[:to]} >= INT64_MAX - 1 || #{source[:to]} <= INT64_MIN + 1"
-      emit "for (; #{index} #{test} #{source[:to]}; #{index}#{step}) {"
+      give_up_if "#{source[:to]} >= INT64_MAX - #{TURNS} || #{source[:to]} <= INT64_MIN + #{TURNS}"
       @scopes << {}
 
-      maybe do
-        bind(node, source, index, extra)
-        inside(jump) { yield node.is_a?(Prism::ForNode) ? node.statements : node.block.body }
+      spent = walk(source, index) do
+        maybe do
+          bind(node, source, index, extra)
+          inside(jump) { yield node.is_a?(Prism::ForNode) ? node.statements : node.block.body }
+        end
+
+        emit "#{jump.following}: (void)0;"
       end
 
       @scopes.pop
-      close_loop(jump)
+      close(jump, spent)
 
       jump
     end
 
-    def direction(source)
-      return ['>=', '--'] if source[:down]
-      return ['<', " += #{source[:slice]}"] if source[:slice]
+    def walk(source, index, &)
+      to = source[:to]
+      return turns("#{index} >= #{to}", "#{index}--", &) if source[:down]
+      return turns("#{index} < #{to}", "#{index} += #{source[:slice]}", &) if source[:slice]
+      return climb(index, to, &) if source[:exclusive]
 
-      [source[:exclusive] ? '<' : '<=', '++']
+      climb(index, to, "#{index} <= #{to}", "#{to} + 1", &)
     end
 
     def bind(node, source, index, extra)
@@ -257,6 +301,7 @@ module RB2C
 
       names.zip(values) do |name, (type, c)|
         variable = declare(name, type)
+        variable.origin = @origins[c]
         emit "#{variable.c} = #{c};"
         @assigned |= [variable]
       end
@@ -265,7 +310,7 @@ module RB2C
     # list.each_slice(3) { |r, g, b| ... }, where a short slice would give nil.
     def pieces(source, index, count)
       type, list = source[:list]
-      give_up_if "#{source[:slice]} < #{count} || #{index} + #{count} > RARRAY_LEN(#{list})"
+      give_up_if "#{source[:slice]} < #{count} || #{index} + #{count} > #{length(type, list)}"
 
       Array.new(count) { |place| item(type, list, "#{index} + #{place}") }
     end
@@ -276,7 +321,7 @@ module RB2C
       return item(*source[:list], index) unless source[:slice]
 
       type, list = source[:list]
-      temp(type, "rb_ary_subseq(#{list}, #{index}, #{source[:slice]})")
+      temp(type, part(type, list, index, source[:slice]))
     end
 
     def block_names(block)
@@ -317,14 +362,15 @@ module RB2C
     def search(node, source)
       hit = node.name != :all?
       _, found = temp(:bool, node.name == :any? ? 'false' : 'true')
-      stop = fresh('found')
 
       sink = lambda do |type, value|
-        emit "if (#{'!' unless hit}(#{truth(type, value)})) { #{found} = #{node.name == :any?}; goto #{stop}; }"
+        emit "if (#{'!' unless hit}(#{truth(type, value)})) {"
+        emit "#{found} = #{node.name == :any?};"
+        emit "goto #{@jumps.last.stop};"
+        emit '}'
       end
 
       run(node, source, value: sink) { |body| finish(body(body), sink) }
-      emit "#{stop}: (void)0;"
 
       [:bool, found]
     end

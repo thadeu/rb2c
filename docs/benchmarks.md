@@ -35,10 +35,10 @@ for the JIT. It stops if two languages do not give the same answer.
 | | Ruby | YJIT | rb2c |
 |---|---|---|---|
 | 100 embeddings of 1536 numbers, cosine | 9.6 ms | 3.0 ms | **407 µs** |
-| the nearest of 10,000 places | 1.0 ms | 417 µs | **53 µs** |
+| the nearest of 10,000 places | 1.0 ms | 417 µs | **47 µs** |
 | the payment of a loan, 360 months | 1.1 ms | 397 µs | **42 µs** |
-| moving average of 5000 prices, 30 days | 4.0 ms | 1.1 ms | **283 µs** |
-| two texts of 220 letters, Levenshtein | 4.8 ms | 940 µs | **204 µs** |
+| moving average of 5000 prices, 30 days | 4.0 ms | 1.1 ms | **225 µs** |
+| two texts of 220 letters, Levenshtein | 4.8 ms | 940 µs | **70 µs** |
 | checksum of 300 KB | 9.6 ms | 4.3 ms | **829 µs** |
 | an image of 100,000 pixels to grey | 7.2 ms | 1.1 ms | **980 µs** |
 | count the words of 200 texts | 424 µs | 416 µs | **404 µs** |
@@ -66,7 +66,17 @@ What is slow here is already in C, or is not a calculation:
 | A password, bcrypt with cost 10 | 43 ms | 43 ms | 40 ms |
 | AES-256 of 10 MB, OpenSSL | 3.7 ms | 3.9 ms | 3.4 ms |
 
-The small differences are noise. For a PDF, turn YJIT on.
+The small differences are noise. The rb2c of this table had YJIT off. Now it is on in a file of rb2c.
+
+## Spinel, version by version
+
+```bash
+make calc
+```
+
+[Spinel](https://github.com/matz/spinel) of Matz turns a part of Ruby into C, with no CRuby inside. It is the reference for the calculations. Each run
+of `make calc` writes a folder in [`bench/calc`](../bench/calc) with its time as the name, so the numbers of each version stay. They have Ruby, YJIT
+and ZJIT too.
 
 ## The price of an option
 

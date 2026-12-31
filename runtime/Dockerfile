@@ -1,4 +1,4 @@
-# runtime: a CRuby 4.1 without JIT, as a static library. It goes inside each binary. Built once, and cached.
+# runtime: a CRuby 4.1 with YJIT, as a static library. It goes inside each binary. Built once, and cached.
 # dev:     the runtime with the gems of this repository, for `make test`.
 # oldest:  the oldest Ruby that rb2c works with, for `make oldest`. It has no static CRuby.
 FROM ruby:4.1 AS runtime
@@ -15,15 +15,19 @@ RUN set -eux; \
 
 ARG JOBS=6
 
+# YJIT is Rust, and only its build needs rustc
 RUN set -eu; \
+    apt-get update -qq; \
+    apt-get install -y -qq --no-install-recommends rustc > /dev/null; \
     cd /opt/rb2c/src; \
     ./configure --prefix=/opt/rb2c/ruby --disable-shared --with-static-linked-ext --disable-install-doc \
-      --disable-yjit --disable-zjit --with-out-ext=openssl,psych,fiddle,pty,syslog,readline \
+      --enable-yjit --disable-zjit --with-out-ext=openssl,psych,fiddle,pty,syslog,readline \
       optflags="-O3 -ffunction-sections -fdata-sections" debugflags="-g0" > /tmp/ruby.log 2>&1 \
       && make -j"$JOBS" >> /tmp/ruby.log 2>&1 \
       && make install >> /tmp/ruby.log 2>&1 \
       || { tail -60 /tmp/ruby.log; exit 1; }; \
-    rm /tmp/ruby.log
+    apt-get purge -y -qq --auto-remove rustc > /dev/null; \
+    rm -rf /tmp/ruby.log /var/lib/apt/lists/*
 
 WORKDIR /app
 

@@ -9,12 +9,12 @@ DOCKER = docker run --rm --cpus=$(CPUS) -v "$(CURDIR)":/app -w /app $(IMAGE)
 
 .DEFAULT_GOAL := help
 ARCH ?= $(patsubst x86_64,amd64,$(patsubst aarch64,arm64,$(shell uname -m)))
-.PHONY: help runtime bin bin-linux dist release build ext c methods test oldest lint check fuzz bench shell clean
+.PHONY: help runtime bin bin-linux dist release build ext c methods test oldest lint check fuzz bench calc shell clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{ printf "  make %-10s %s\n", $$1, $$2 }'
 
-runtime: ## Build the image with the static CRuby (once, about a minute)
+runtime: ## Build the image with the static CRuby (once, about three minutes)
 	docker build -f runtime/Dockerfile --target dev -t $(IMAGE) .
 
 build: runtime ## Make a Linux binary: make build APP=app.rb OUT=tmp/app
@@ -78,6 +78,9 @@ bench: runtime ## Compare with Ruby, YJIT, Rust and Go
 	docker run --rm --cpus=$(CPUS) -v "$(CURDIR)":/app -w /app rust:1.92-slim rustc -C opt-level=3 -C strip=symbols bench/work.rs -o tmp/bench/rust
 	docker run --rm --cpus=$(CPUS) -v "$(CURDIR)":/app -w /app golang:1.27 go build -ldflags="-s -w" -o tmp/bench/go bench/work.go
 	$(DOCKER) ruby bench/run.rb
+
+calc: runtime ## Compare with the numbers of Spinel, and keep the table in bench/calc/TIME
+	docker run --rm --cpus=2 -e NOW=$(shell date +%Y%d%m%H%M) -v "$(CURDIR)":/app -w /app $(IMAGE) ruby bench/calc/run.rb
 
 shell: runtime ## Open a shell in the image
 	docker run --rm -it --cpus=$(CPUS) -v "$(CURDIR)":/app -w /app $(IMAGE) bash
