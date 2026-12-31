@@ -3,22 +3,22 @@
 require 'fileutils'
 require 'json'
 require 'open3'
-require 'rb2c/archive'
 require 'rb2c/audit'
+require 'rb2c/audit/secrets'
 require 'rb2c/builder'
-require 'rb2c/commands'
-require 'rb2c/contents'
-require 'rb2c/gem_files'
-require 'rb2c/linux'
-require 'rb2c/mac'
-require 'rb2c/outside'
-require 'rb2c/requires'
-require 'rb2c/ruby_files'
-require 'rb2c/script'
-require 'rb2c/secrets'
-require 'rb2c/target'
+require 'rb2c/compiler/unit'
+require 'rb2c/machine/outside'
+require 'rb2c/machine/target'
+require 'rb2c/packer/archive'
+require 'rb2c/packer/commands'
+require 'rb2c/packer/contents'
+require 'rb2c/packer/gem_files'
+require 'rb2c/packer/linux'
+require 'rb2c/packer/mac'
+require 'rb2c/packer/requires'
+require 'rb2c/packer/ruby_files'
+require 'rb2c/packer/script'
 require 'rb2c/tasks'
-require 'rb2c/unit'
 
 module RB2C
   # Makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries and the app.
@@ -26,10 +26,10 @@ module RB2C
   class Packer
     include Commands
     include GemFiles
-    include Outside
+    include Machine::Outside
     include RubyFiles
     include Tasks
-    include(Target.here.os == 'darwin' ? Mac : Linux)
+    include(Machine::Target.here.os == 'darwin' ? Mac : Linux)
 
     # secrets: paths that went in, and can be there by mistake. oldest: the macOS that the file is for.
     attr_reader :times, :unit, :secrets, :oldest
@@ -74,7 +74,7 @@ module RB2C
 
     # None of them needs what another one makes.
     def copy_all(output)
-      Screen.text = 'ruby, gems and app'
+      TUI::Screen.text = 'ruby, gems and app'
 
       tasks = [
         go { step('ruby') { copy_ruby } },
@@ -119,7 +119,7 @@ module RB2C
         target = "#{@root}/app/#{path}"
         next FileUtils.mkdir_p(target) if stat.directory?
 
-        secrets << path if stat.file? && Secrets.secret?(@app, path)
+        secrets << path if stat.file? && Audit::Secrets.secret?(@app, path)
         FileUtils.copy_entry("#{@app}/#{path}", target, true)
       end
 
@@ -128,7 +128,7 @@ module RB2C
 
     # The methods of the app, and of the gems of `--gem`, that calculate. An app without them does not need gcc.
     def compile
-      @unit = Unit.new(code)
+      @unit = Compiler::Unit.new(code)
       return if @unit.entries.empty?
 
       native("#{File.dirname(@root)}/app.c")
@@ -152,7 +152,7 @@ module RB2C
     end
 
     def write_settings
-      ['start', 'preload', 'env_file'].each { FileUtils.cp("#{__dir__}/#{it}.rb", "#{@root}/#{it}.rb") }
+      ['start', 'preload', 'env_file'].each { FileUtils.cp("#{INSIDE}/#{it}.rb", "#{@root}/#{it}.rb") }
       copy(@launcher, "#{@root}/bin/ruby")
       write_commands
       copy_system

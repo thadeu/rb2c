@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 require 'json'
-require 'rb2c/contents'
-require 'rb2c/outside'
-require 'rb2c/secrets'
+require 'rb2c/audit/secrets'
+require 'rb2c/machine/outside'
+require 'rb2c/packer/contents'
 
 module RB2C
   # Says what is wrong with an app before `rb2c build`. It only reads. `fix` only writes `.rb2cignore`.
   class Audit
-    include Outside
+    include Machine::Outside
 
     # line: what `.rb2cignore` needs. Without it, only the developer can fix it. A tip is not a problem.
     Finding = Data.define(:path, :why, :line, :tip) do
@@ -28,7 +28,7 @@ module RB2C
     end
 
     def findings
-      @contents = Contents.new(@app)
+      @contents = Packer::Contents.new(@app)
 
       [*files, *lines, *ruby]
     end
@@ -38,7 +38,7 @@ module RB2C
       new = findings.filter_map(&:line).uniq
       return new if new.empty?
 
-      path = "#{@app}/#{Contents::FILE}"
+      path = "#{@app}/#{Packer::Contents::FILE}"
       old = File.file?(path) ? File.read(path) : "# What stays out of the pack. The rules are those of a .gitignore.\n"
       old += "\n" unless old.empty? || old.end_with?("\n")
 
@@ -49,10 +49,10 @@ module RB2C
 
     # What a new app needs before its first build. It never changes a file that is there.
     def first_fix
-      return [] if File.exist?("#{@app}/#{Contents::FILE}")
+      return [] if File.exist?("#{@app}/#{Packer::Contents::FILE}")
       return [] unless File.file?("#{@app}/Gemfile")
 
-      @contents = Contents.new(@app)
+      @contents = Packer::Contents.new(@app)
       fix(files)
     rescue Errno::EACCES, Errno::EROFS
       []
@@ -93,13 +93,13 @@ module RB2C
 
     # A line for something that git does not keep either is normal: it is not there in a clean copy.
     def lines
-      git = Ignore.of("#{@app}/.gitignore")
+      git = Packer::Ignore.of("#{@app}/.gitignore")
 
       (@contents.ignore.rules - @contents.ignore.used.keys).filter_map do |rule|
         path = rule.pattern.delete_prefix('**/')
         next if WEIGHT.include?(path) || Secrets.named?(File.basename(path)) || git.hidden?(path, folder: true)
 
-        Finding.tip(Contents::FILE, "nothing is like `#{rule.line}`")
+        Finding.tip(Packer::Contents::FILE, "nothing is like `#{rule.line}`")
       end
     end
 

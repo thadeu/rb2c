@@ -33,10 +33,10 @@ RSpec.describe RB2C::Audit do
 
   it 'does not count a pack and its data, which never go into another one' do
     name = File.basename(@app)
-    write(name => "text#{RB2C::Archive::MAGIC}", 'other' => "\xCF\xFA\xED\xFE__RB2C\0 and more",
+    write(name => "text#{RB2C::Packer::Archive::MAGIC}", 'other' => "\xCF\xFA\xED\xFE__RB2C\0 and more",
           "#{name}.data/versions/1/preload.rb" => '', 'opened/versions/1/preload.rb' => '', 'my.data/a' => '')
     File.chmod(0o755, "#{@app}/#{name}", "#{@app}/other")
-    contents = RB2C::Contents.new(@app).each.map { |path, _| path }
+    contents = RB2C::Packer::Contents.new(@app).each.map { |path, _| path }
 
     expect(found).to eq({})
     expect(contents).to contain_exactly('my.data', 'my.data/a')
@@ -45,7 +45,7 @@ RSpec.describe RB2C::Audit do
   it 'does not see a file that another build is writing' do
     write('shop-linux-amd64.rb2c-part' => 'half', 'main.rb' => '')
 
-    expect(RB2C::Contents.new(@app).each.map { |path, _| path }).to eq(['main.rb'])
+    expect(RB2C::Packer::Contents.new(@app).each.map { |path, _| path }).to eq(['main.rb'])
   end
 
   it 'fixes with lines in .rb2cignore, keeps the ones that are there, and then finds nothing' do

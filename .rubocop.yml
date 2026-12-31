@@ -70,13 +70,13 @@ Metrics:
   Exclude:
     # It cannot change: the numbers of Spinel are of this code
     - 'bench/calc/calc.rb'
-    - 'lib/rb2c/branches.rb'
+    - 'lib/rb2c/compiler/branches.rb'
     - 'lib/rb2c/compiler.rb'
-    - 'lib/rb2c/lists.rb'
-    - 'lib/rb2c/loops.rb'
-    - 'lib/rb2c/numbers.rb'
-    - 'lib/rb2c/strings.rb'
-    - 'lib/rb2c/unit.rb'
+    - 'lib/rb2c/compiler/lists.rb'
+    - 'lib/rb2c/compiler/loops.rb'
+    - 'lib/rb2c/compiler/numbers.rb'
+    - 'lib/rb2c/compiler/strings.rb'
+    - 'lib/rb2c/compiler/unit.rb'
 
 Metrics/AbcSize:
   Max: 21
@@ -130,4 +130,4 @@ Lint/DataDefineOverride:
 # Each line of the tables of operations stands alone, also when two give the same C.
 Lint/DuplicateBranch:
   Exclude:
-    - 'lib/rb2c/numbers.rb'
+    - 'lib/rb2c/compiler/numbers.rb'

@@ -2,11 +2,11 @@
 
 require 'io/console'
 require 'rb2c'
-require 'rb2c/build'
-require 'rb2c/help'
-require 'rb2c/options'
-require 'rb2c/run'
-require 'rb2c/test'
+require 'rb2c/cli/build'
+require 'rb2c/cli/options'
+require 'rb2c/cli/run'
+require 'rb2c/cli/test'
+require 'rb2c/tui/help'
 
 module RB2C
   # The commands of `rb2c`.
@@ -21,11 +21,11 @@ module RB2C
     end
 
     def run
-      return puts("rb2c version #{VERSION} #{Target.here}") if ['version', '--version', '-v'].include?(@command)
-      return puts Help.of(@args.first) if [nil, 'help', '--help', '-h'].include?(@command)
+      return version if ['version', '--version', '-v'].include?(@command)
+      return puts TUI::Help.of(@args.first) if [nil, 'help', '--help', '-h'].include?(@command)
 
       name = COMMANDS[@command] or raise Error, "there is no command `#{@command}`. #{near || 'See `rb2c help`'}"
-      return puts Help.of(@command) if help?
+      return puts TUI::Help.of(@command) if help?
 
       go_to_folder
       send(name, *@args)
@@ -34,6 +34,8 @@ module RB2C
     end
 
     private
+
+    def version = puts("rb2c version #{VERSION} #{Machine::Target.here}")
 
     # After a script or a test, --help is for them.
     def help?
@@ -68,7 +70,7 @@ module RB2C
     def print_c(*files)
       raise Error, 'pass at least one file' if files.empty?
 
-      puts Unit.new(files).c_code
+      puts Compiler::Unit.new(files).c_code
     end
 
     def audit(*args)
@@ -89,7 +91,7 @@ module RB2C
 
       problems.each { puts "  #{it.line ? 'fix' : 'you'}  #{it.path}: #{it.why}" }
       tips.each { puts "  tip  #{it.path}: #{it.why}" }
-      return puts(Screen.done('no problems')) if problems.empty?
+      return puts(TUI::Screen.done('no problems')) if problems.empty?
 
       puts '`rb2c audit --fix` writes the ones with `fix` in .rb2cignore' if problems.any?(&:line) && !fixed
       exit 1
@@ -107,13 +109,14 @@ module RB2C
     def tool(*words)
       raise Error, 'the only tool is `rb2c tool dist list`' unless words == ['dist', 'list']
 
-      puts TARGETS
+      puts Machine::TARGETS
     end
 
     def variables(*names)
-      target = Target.asked
-      all = { 'RB2CARCH' => target.arch, 'RB2CFLAGS' => ENV.fetch('RB2CFLAGS', ''), 'RB2CHOSTARCH' => Target.here.arch,
-              'RB2CHOSTOS' => Target.here.os, 'RB2COS' => target.os, 'RB2CVERSION' => VERSION, }
+      here = Machine::Target.here
+      target = Machine::Target.asked
+      all = { 'RB2CARCH' => target.arch, 'RB2CFLAGS' => ENV.fetch('RB2CFLAGS', ''), 'RB2CHOSTARCH' => here.arch,
+              'RB2CHOSTOS' => here.os, 'RB2COS' => target.os, 'RB2CVERSION' => VERSION, }
       return all.each { |name, value| puts "#{name}='#{value}'" } if names.empty?
 
       names.each { puts all.fetch(it, '') }

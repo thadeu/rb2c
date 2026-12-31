@@ -33,7 +33,7 @@ RSpec.describe RB2C::Packer do
     output, status = Bundler.with_unbundled_env { Open3.capture2e(env, 'bundle', 'lock', '--local', chdir: app) }
     raise output unless status.success?
 
-    packer = described_class.new(RB2C::Script.of(app), "#{@folder}/work", **)
+    packer = described_class.new(RB2C::Packer::Script.of(app), "#{@folder}/work", **)
     Bundler.with_unbundled_env { with_gemfile(env) { packer.pack("#{@folder}/packed") } }
 
     packer
@@ -288,8 +288,8 @@ RSpec.describe RB2C::Packer do
   it 'needs no library of the machine', :mac do
     pack
     packed
-    files = Dir["#{@folder}/.cache/rb2c/packed/versions/*/**/*"].select { RB2C::MachO.file?(it) }
-    needs = files.flat_map { RB2C::MachO.new(it).needs.map(&:text) }.uniq
+    files = Dir["#{@folder}/.cache/rb2c/packed/versions/*/**/*"].select { RB2C::Packer::MachO.file?(it) }
+    needs = files.flat_map { RB2C::Packer::MachO.new(it).needs.map(&:text) }.uniq
 
     expect(needs).to include('@executable_path/../lib/libruby.4.1.dylib').or include(start_with('/usr/lib/'))
     expect(needs.grep_v(%r{\A(/usr/lib/|/System/|@)})).to eq([])

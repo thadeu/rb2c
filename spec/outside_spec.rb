@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # When rb2c is itself a pack, the programs of the machine have to get the variables of the person.
-RSpec.describe RB2C::Outside do
-  let(:one) { Class.new { include RB2C::Outside }.new }
+RSpec.describe RB2C::Machine::Outside do
+  let(:one) { Class.new { include RB2C::Machine::Outside }.new }
 
   def outside(variables)
     Dir.mktmpdir do |root|

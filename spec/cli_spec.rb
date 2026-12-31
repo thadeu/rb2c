@@ -130,7 +130,7 @@ RSpec.describe 'rb2c' do
     end
 
     it 'prints one line, and the rest only with -v or RB2CFLAGS' do
-      here = RB2C::Target.here
+      here = RB2C::Machine::Target.here
 
       expect(go('build').first).to match(/\A\S+: #{here}, [\d.]+ MB, 0 methods in C, in [\d.]+ s\n\z/)
       expect(go('build', '-v').first).to include('survey', 'gzip', 'inside: main.rb')
@@ -142,13 +142,13 @@ RSpec.describe 'rb2c' do
       env = { 'RB2COS' => 'linux', 'RB2CARCH' => 'amd64' }
 
       expect(go('env', 'RB2COS', 'RB2CARCH', env:).first).to eq("linux\namd64\n")
-      expect(go('env').first).to include("RB2COS='#{RB2C::Target.here.os}'", "RB2CVERSION='#{RB2C::VERSION}'")
-      expect(go('tool', 'dist', 'list').first.split).to include(RB2C::Target.here.to_s, 'linux/amd64')
-      expect(go('version').first).to eq("rb2c version #{RB2C::VERSION} #{RB2C::Target.here}\n")
+      expect(go('env').first).to include("RB2COS='#{RB2C::Machine::Target.here.os}'", "RB2CVERSION='#{RB2C::VERSION}'")
+      expect(go('tool', 'dist', 'list').first.split).to include(RB2C::Machine::Target.here.to_s, 'linux/amd64')
+      expect(go('version').first).to eq("rb2c version #{RB2C::VERSION} #{RB2C::Machine::Target.here}\n")
     end
 
     it 'says what it cannot build, before it does anything' do
-      other = RB2C::Target.here.arch == 'arm64' ? 'amd64' : 'arm64'
+      other = RB2C::Machine::Target.here.arch == 'arm64' ? 'amd64' : 'arm64'
       wrong = { { 'RB2COS' => 'windows' } => /no target windows/,
                 { 'RB2COS' => 'darwin', 'RB2CARCH' => other } => /needs a Mac with/, }
 
@@ -160,8 +160,8 @@ RSpec.describe 'rb2c' do
 
   it 'knows the command that the person wanted, and shows its help' do
     expect(rb2c('bild').first).to eq("rb2c: there is no command `bild`. Is it `build`?\n")
-    expect(rb2c('build', '--help').first).to eq(RB2C::Help::COMMANDS['build'])
-    expect(rb2c('help', 'check').first).to eq(RB2C::Help::COMMANDS['check'])
+    expect(rb2c('build', '--help').first).to eq(RB2C::TUI::Help::COMMANDS['build'])
+    expect(rb2c('help', 'check').first).to eq(RB2C::TUI::Help::COMMANDS['check'])
   end
 
   it 'says that --docker needs Docker' do
@@ -183,7 +183,7 @@ RSpec.describe 'rb2c' do
       end
     end
 
-    let(:here) { RB2C::Target.here }
+    let(:here) { RB2C::Machine::Target.here }
 
     # Without Docker, unless the block gives another PATH.
     def platform(*, path: ENV.fetch('PATH'))

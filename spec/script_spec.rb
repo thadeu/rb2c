@@ -15,7 +15,7 @@ RSpec.describe 'rb2c build of a script' do
     end
   end
 
-  def script(name = 'main.rb') = RB2C::Script.new("#{@folder}/blog/#{name}")
+  def script(name = 'main.rb') = RB2C::Packer::Script.new("#{@folder}/blog/#{name}")
 
   # Builds the script, takes its folder away, and runs the pack with nothing of the machine.
   def run_pack(*, name: 'main.rb')

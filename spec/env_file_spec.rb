@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'rb2c/env_file'
+require 'rb2c/inside/env_file'
 
 RSpec.describe RB2C::EnvFile do
   def read(text)

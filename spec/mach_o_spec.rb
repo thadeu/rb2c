@@ -2,7 +2,7 @@
 
 require 'rbconfig'
 
-RSpec.describe RB2C::MachO, :mac do
+RSpec.describe RB2C::Packer::MachO, :mac do
   # Not an `around`, that also runs for a spec that this machine skips.
   before do
     @folder = Dir.mktmpdir

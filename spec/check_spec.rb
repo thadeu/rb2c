@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 require 'fileutils'
-require 'rb2c/check'
+require 'rb2c/cli/check'
 
-RSpec.describe RB2C::Check do
+RSpec.describe RB2C::CLI::Check do
   around do |example|
     Dir.mktmpdir { |folder| Dir.chdir(folder) { example.run } }
   end

@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 require 'pty'
-require 'rb2c/help'
+require 'rb2c/tui/help'
 
-RSpec.describe RB2C::Screen do
+RSpec.describe RB2C::TUI::Screen do
   # What a person sees in a terminal.
   def terminal(*command, env: {})
     text = +''
@@ -17,7 +17,7 @@ RSpec.describe RB2C::Screen do
     text.force_encoding('UTF-8')
   end
 
-  let(:code) { "require 'rb2c/screen'; RB2C::Screen.spin('gems') { sleep 0.3 }; puts RB2C::Screen.done('ok')" }
+  let(:code) { "require 'rb2c/tui/screen'; RB2C::TUI::Screen.spin('gems') { sleep 0.3 }; puts RB2C::TUI::Screen.done('ok')" }
   let(:command) { ["-I#{File.expand_path('../lib', __dir__)}", '-e', code] }
 
   it 'turns a yellow ball in a terminal, and takes it away at the end' do
@@ -39,9 +39,9 @@ RSpec.describe RB2C::Screen do
   end
 
   it 'has a help for each command, and no line is wider than a terminal' do
-    texts = [RB2C::Help::MAIN, *RB2C::Help::COMMANDS.values]
+    texts = [RB2C::TUI::Help::MAIN, *RB2C::TUI::Help::COMMANDS.values]
 
     expect(texts.flat_map(&:lines).map { it.chomp.size }.max).to be <= 80
-    expect(RB2C::CLI::COMMANDS.keys - RB2C::Help::COMMANDS.keys).to eq([])
+    expect(RB2C::CLI::COMMANDS.keys - RB2C::TUI::Help::COMMANDS.keys).to eq([])
   end
 end

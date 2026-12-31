@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-require 'rb2c/program'
-require 'rb2c/numbers'
-require 'rb2c/loops'
-require 'rb2c/lists'
-require 'rb2c/strings'
-require 'rb2c/words'
-require 'rb2c/branches'
+require 'rb2c/compiler/branches'
+require 'rb2c/compiler/lists'
+require 'rb2c/compiler/loops'
+require 'rb2c/compiler/numbers'
+require 'rb2c/compiler/program'
+require 'rb2c/compiler/strings'
+require 'rb2c/compiler/words'
 
 module RB2C
   # The C of one method for one list of argument types.
@@ -23,6 +23,7 @@ module RB2C
 
     C = { int: 'int64_t', float: 'double', bool: 'bool', nil: 'char', any: 'VALUE', str: 'VALUE',
           **Lists::ITEMS.transform_values { 'VALUE' }, }.freeze
+
     BOX = { int: 'LL2NUM(%s)', float: 'DBL2NUM(%s)', bool: '((%s) ? Qtrue : Qfalse)', nil: 'Qnil', any: '%s',
             str: '%s', **Lists::ITEMS.to_h { |type, _| [type, Lists.box(type)] }, }.freeze
 

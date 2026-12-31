@@ -40,15 +40,24 @@ of the C needs the two.
 
 ## Where things are
 
-- `lib/rb2c/`: `program` (reads), `unit` (picks), `kinds` (types to try), `arguments` (defaults and keywords),
-  `compiler` + `numbers` + `branches` + `loops` + `lists` + `strings` (write the C), `builder` (gcc, the extension, and `--static`),
-  `packer` (one file of a script or an app), `script` + `requires` (the file that starts, and what it needs), `contents` + `ignore` (what goes in), `commands` (the programs of a pack),
-  `linux`, `mac` + `mach_o` (the same methods for each system), `target` + `docker` + `platforms` (other machines), `audit` + `secrets`, `check` + `table` + `words` (which methods go to C, and why not), `cli` + `build` + `options` + `help` + `screen`,
-  `run` + `test` + `swapped` + `swap` + `first` (an app
-  and its tests, with its methods in C and no pack).
-- `lib/rb2c/{survey,start,preload,swap,first}.rb` run in the Ruby of the app, and not in the one of rb2c. A `require` there can take the place of a gem of
-  the app.
-- `lib/rb2c/c/`: the C that is the same for every program.
+Each folder of `lib/rb2c/` is a namespace, and the file with its name is the class: `packer/archive.rb` is `RB2C::Packer::Archive`.
+
+- `compiler`: reads the Ruby and writes the C. `program` (reads), `unit` (picks), `kinds` (types to try), `arguments` (defaults and keywords),
+  `numbers` + `branches` + `loops` + `lists` + `strings` (the operations), `words` (why a method stays in Ruby), and `c/`, the C that is the
+  same for every program.
+- `builder`: gcc, the extension, and `--static`.
+- `packer`: one file of a script or an app. `script` + `requires` (the file that starts, and what it needs), `contents` + `ignore` (what goes in),
+  `ruby_files` + `gem_files` + `commands`, `archive` + `launcher.c`, and `linux`, `mac` + `mach_o` (the same methods for each system).
+- `inside`: what runs in the Ruby of the app, and not in the one of rb2c. A `require` there can take the place of a gem of the app. It is not a
+  namespace: each file is a program.
+- `machine`: `target`, `docker` and `platforms` (other machines), and `outside` (the programs of this one).
+- `audit`: what is wrong with an app, and its `secrets`.
+- `cli`: a class for each command, and `swapped` (the methods in C for `run` and `test`, with no pack).
+- `tui`: what a person sees. `screen`, `table` and `help`.
+- `tasks`: work at the same time. `error`: what the user has to fix.
+
+The rest:
+
 - `runtime/Dockerfile`: the static CRuby (`runtime`), and the gems for the specs (`dev`).
 - `spec/fixtures/cases/`: the app that Ruby and C both run. `spec/same_spec.rb` compares them.
 

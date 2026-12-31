@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
 require 'fileutils'
-require 'rb2c/outside'
-require 'rb2c/target'
+require 'rb2c/compiler/unit'
+require 'rb2c/machine/outside'
+require 'rb2c/machine/target'
 require 'rb2c/tasks'
-require 'rb2c/unit'
 
 module RB2C
   # Turns an app into a binary, or into an extension for the Ruby that is running.
   class Builder
-    include Outside
+    include Machine::Outside
 
     # Without -fno-optimize-sibling-calls, a recursion that never ends does not fill the stack, and never stops.
     FLAGS = ['-O2', '-ffp-contract=off', '-fno-math-errno', '-fno-optimize-sibling-calls', '-w', '-ffunction-sections',
@@ -63,7 +63,7 @@ module RB2C
     def gcc(*) = cc(*FLAGS, *GCC, *)
 
     def compile_ruby(paths)
-      @unit = note step('ruby to C') { Unit.new(paths).tap { File.write("#{@folder}/app.c", it.c_code) } }
+      @unit = note step('ruby to C') { Compiler::Unit.new(paths).tap { File.write("#{@folder}/app.c", it.c_code) } }
     end
 
     # A file of the app, as it is seen from the main one.
@@ -113,11 +113,11 @@ module RB2C
     def embed(own, libraries)
       files = own.to_h { |path| [path, "/rb2c/app/#{inside(path)}"] }.merge(libraries)
       sources = files.map { |path, name| [name, @unit.ruby_code(path)] }
-      sources << ['boot', File.read("#{__dir__}/boot.rb")]
+      sources << ['boot', File.read("#{__dir__}/builder/boot.rb")]
 
       sources.each_with_index { |(_, code), index| File.binwrite("#{@folder}/#{index}.rb", code) }
       File.write("#{@folder}/names", sources.map(&:first).join("\n"))
-      run(ruby, '--disable=gems', "#{__dir__}/bytecode.rb", @folder)
+      run(ruby, '--disable=gems', "#{__dir__}/builder/bytecode.rb", @folder)
 
       File.write("#{@folder}/files.c", files_c(sources.map(&:first)))
     end
@@ -143,7 +143,7 @@ module RB2C
       parts = Dir["#{source}/ext/**/*.a", "#{source}/enc/*.a"]
       includes = ["#{source}/include", *Dir["#{source}/.ext/include/*-linux*"]].map { "-I#{it}" }
 
-      gcc(*includes, "#{__dir__}/c/main.c", "#{@folder}/app.c", "#{@folder}/files.c", "#{source}/ext/extinit.o",
+      gcc(*includes, "#{__dir__}/builder/main.c", "#{@folder}/app.c", "#{@folder}/files.c", "#{source}/ext/extinit.o",
           "#{source}/enc/encinit.o", *parts, "#{source}/libruby-static.a", '-Wl,--gc-sections', '-Wl,--wrap=rb_require',
           '-Wl,-Bstatic', '-lz', '-lgmp', '-lcrypt', '-Wl,-Bdynamic', '-lm', '-lpthread', '-ldl', '-o', output)
     end

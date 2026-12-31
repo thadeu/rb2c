@@ -6,30 +6,34 @@ app.rb ── Program ── Unit ── Compiler ── app.c ── gcc ──
                                                         └── one file with a static CRuby (--static)
 ```
 
-| File | Does |
+| In `lib/rb2c/` | Does |
 |---|---|
-| `program.rb`, `constants.rb` | read the files: every method and every constant |
-| `unit.rb` | picks what to compile, for which types, and writes the C file |
-| `kinds.rb` | which types to try for each argument |
-| `arguments.rb` | the arguments of a `def`, and what a call gives to each one |
+| `compiler/program.rb`, `constants.rb` | read the files: every method and every constant |
+| `compiler/unit.rb` | picks what to compile, for which types, and writes the C file |
+| `compiler/kinds.rb` | which types to try for each argument |
+| `compiler/arguments.rb` | the arguments of a `def`, and what a call gives to each one |
 | `compiler.rb` | the C of one method for one list of types |
-| `numbers.rb`, `branches.rb`, `loops.rb`, `lists.rb`, `strings.rb` | the operations, `if` and `case`, the blocks that become loops, the lists and the strings |
-| `c/head.c` | what C does in another way than Ruby: `/`, `%`, `**`, the sum of floats |
-| `c/lists.c` | the lists that the C makes, and the lists of lists of the user |
-| `c/values.c` | what comes from Ruby: `@variables`, constants and strings, and how to put a string back |
-| `c/hook.c` | puts the C in the place of the Ruby method |
-| `builder.rb`, `bytecode.rb`, `boot.rb`, `c/main.c` | the extension, and the binary of `--static` |
-| `packer.rb`, `contents.rb`, `ignore.rb`, `ruby_files.rb`, `gem_files.rb`, `commands.rb`, `survey.rb`, `archive.rb` | the file of a script or an app: what goes in |
-| `linux.rb`, `mac.rb`, `mach_o.rb` | the same for each system: its libraries, and how it becomes one file |
+| `compiler/numbers.rb`, `branches.rb`, `loops.rb`, `lists.rb`, `strings.rb` | the operations, `if` and `case`, the blocks that become loops, the lists and the strings |
+| `compiler/words.rb` | why a method stays in Ruby |
+| `compiler/c/head.c` | what C does in another way than Ruby: `/`, `%`, `**`, the sum of floats |
+| `compiler/c/lists.c` | the lists that the C makes, and the lists of lists of the user |
+| `compiler/c/values.c` | what comes from Ruby: `@variables`, constants and strings, and how to put a string back |
+| `compiler/c/hook.c` | puts the C in the place of the Ruby method |
+| `builder.rb`, `builder/` | the extension, and the binary of `--static` |
+| `packer.rb`, `packer/contents.rb`, `ignore.rb`, `ruby_files.rb`, `gem_files.rb`, `commands.rb`, `archive.rb` | the file of a script or an app: what goes in |
+| `packer/script.rb`, `requires.rb` | the file that starts, and what it needs: only the files that it requires, or all of its app |
+| `packer/linux.rb`, `mac.rb`, `mach_o.rb` | the same for each system: its libraries, and how it becomes one file |
+| `packer/launcher.c`, `inside/preload.rb`, `inside/start.rb` | the file of a script or an app: what runs first |
+| `inside/survey.rb` | asks the Ruby of the app where its gems are |
+| `inside/first.rb`, `inside/swap.rb` | the start of `rb2c run`, and the methods in C with no pack |
+| `machine/target.rb`, `docker.rb`, `platforms.rb` | for which machine, how to build for a Linux that is not this one, and for many |
+| `machine/outside.rb` | runs the programs of the machine |
+| `audit.rb`, `audit/secrets.rb` | what is wrong with an app. The packer does not judge, it only obeys `.rb2cignore` |
+| `cli.rb`, `cli/` | the commands |
+| `tui/screen.rb`, `table.rb`, `help.rb` | what a person sees |
 | `tasks.rb` | work at the same time, in the `go` of Ract |
-| `target.rb`, `docker.rb`, `platforms.rb` | for which machine, how to build for a Linux that is not this one, and for many |
-| `script.rb`, `requires.rb` | the file that starts, and what it needs: only the files that it requires, or all of its app |
-| `audit.rb`, `secrets.rb` | what is wrong with an app. The packer does not judge, it only obeys `.rb2cignore` |
-| `cli.rb`, `build.rb`, `options.rb`, `help.rb`, `screen.rb` | the commands, and what a person sees |
-| `run.rb`, `test.rb`, `swapped.rb`, `swap.rb`, `first.rb` | the app and its tests, with your Ruby and the methods in C, and no pack |
-| `check.rb`, `table.rb`, `words.rb` | which methods go to C, and why the others do not |
-| `c/launcher.c`, `preload.rb`, `start.rb` | the file of a script or an app: what runs first |
-| `install.sh`, `packaging/` | how people get rb2c: the installer, and the formula of Homebrew |
+
+`install.sh` and `packaging/` are how people get rb2c: the installer, and the formula of Homebrew.
 
 ## Types without types
 

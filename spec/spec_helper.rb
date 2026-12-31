@@ -14,7 +14,7 @@ module Helpers
     Dir.mktmpdir do |folder|
       File.write("#{folder}/code.rb", source)
 
-      RB2C::Unit.new(["#{folder}/code.rb"])
+      RB2C::Compiler::Unit.new(["#{folder}/code.rb"])
     end
   end
 
@@ -36,8 +36,8 @@ RSpec.configure do |config|
 
   config.include Helpers
 
-  config.before(:each, :linux) { skip 'only for Linux: use make test' unless RB2C::Target.here.os == 'linux' }
-  config.before(:each, :mac) { skip 'only for a Mac' unless RB2C::Target.here.os == 'darwin' }
+  config.before(:each, :linux) { skip 'only for Linux: use make test' unless RB2C::Machine::Target.here.os == 'linux' }
+  config.before(:each, :mac) { skip 'only for a Mac' unless RB2C::Machine::Target.here.os == 'darwin' }
   config.before(:each, :runtime) do
     skip 'needs the runtime: use make test' unless File.directory?(RB2C::Builder::RUNTIME)
   end

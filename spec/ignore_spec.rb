@@ -2,7 +2,7 @@
 
 require 'fileutils'
 
-RSpec.describe RB2C::Ignore do
+RSpec.describe RB2C::Packer::Ignore do
   names = ['docs', 'lib', 'a.log', 'b.rb', '.env', 'x y']
   patterns = ['docs', 'docs/', '/docs', 'lib/docs', '*.log', '/*.log', '**/b.rb', 'lib/**', 'lib/**/a.log', '!a.log',
               '!docs/', '?.rb', '[ab].*', '.*', 'x y', 'x\\ y', '# docs', '', '   ', '*.log  ', '!lib/docs/a.log',
@@ -27,7 +27,7 @@ RSpec.describe RB2C::Ignore do
         ['.gitignore', '.rb2cignore'].each { File.write("#{app}/#{it}", "#{lines.join("\n")}\n") }
 
         expected = git('-C', app, 'ls-files', '-oz', '--exclude-standard').first.split("\0").sort
-        found = RB2C::Contents.new(app).each.select { |_, stat| stat.file? }.map(&:first)
+        found = RB2C::Packer::Contents.new(app).each.select { |_, stat| stat.file? }.map(&:first)
         expect(found.reject { it.start_with?('.git/') }.sort).to eq(expected), lines.inspect
       end
     end

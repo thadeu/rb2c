@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe RB2C::Unit do
+RSpec.describe RB2C::Compiler::Unit do
   describe 'what becomes C' do
     it 'a method with a loop' do
       expect(in_c('def total(n) = (1..n).sum { |i| i * i }')).to eq(['Object#total'])
