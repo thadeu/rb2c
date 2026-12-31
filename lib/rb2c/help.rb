@@ -13,7 +13,7 @@ module RB2C
 
       Commands:
         build     Make one file from this folder, or from a script
-        run       Build a script, run it, and leave nothing
+        run       Run a script or an app with its methods in C
         test      Run your tests with the methods in C
         check     Show which methods go to C, and why the others do not
         audit     Find what should not go in, such as secrets
@@ -39,8 +39,12 @@ module RB2C
 
         Usage: rb2c build [folder or script] [options]
 
-        With no name, it takes this folder: a Rails app, main.rb, app.rb, or the
-        only script that is there.
+        With no name, it takes this folder: main.rb, app.rb, or the only
+        script that is there. An app with a config.ru says what it runs in a
+        file .rb2c, that goes to git:
+
+          command: bin/rails server
+          volumes: [storage, log, tmp]
 
         Options:
           -o, --output FILE   The name of the file
@@ -51,8 +55,8 @@ module RB2C
           -x                  Show each command that it runs
 
         For an app:
-          --command TEXT      What it runs, instead of bin/rails server
-          --keep FOLDER       A folder that the app writes, as public/uploads
+          --command TEXT      What it runs, instead of the one in .rb2c
+          --volume FOLDER     One more folder that the app writes, as storage
           --env KEY=VALUE     A variable, for when the machine has none
           --gem NAME          A gem that also goes to C
           --lib NAME          A library that a gem opens by itself
@@ -64,6 +68,8 @@ module RB2C
           RB2COS, RB2CARCH    The machine that the file is for
           RB2CFLAGS           Options for each build
           RB2CMAXPROCS        For the file: how many Ractors run at the same time
+          RB2C_ENV            For the file: another file with variables, as .env.
+                              An app also takes it as ./shop --env .env
 
         Examples:
           rb2c build main.rb -o shop --trim
@@ -71,14 +77,22 @@ module RB2C
       TEXT
 
       'run' => <<~TEXT,
-        Build a script, run it, and leave nothing.
+        Run a script or an app with its methods in C. It makes no file.
 
-        Usage: rb2c run [options of build] [script] [arguments]
+        Usage: rb2c run [options] [folder or script] [arguments]
 
-        What comes after the script is for the script.
+        It uses your Ruby and your gems, so it starts at once. An app runs
+        the command of its .rb2c. What comes last is for the program.
 
-        Example:
+        Options:
+          --command TEXT      What an app runs, instead of the one in .rb2c
+          --gem NAME          A gem that also goes to C
+          --env FILE          The variables of a file, such as .env
+          --env KEY=VALUE     A variable, for when you have none
+
+        Examples:
           rb2c run main.rb one two
+          rb2c run . rails console
       TEXT
 
       'test' => <<~TEXT,
@@ -115,7 +129,7 @@ module RB2C
         Options:
           --fix               Write what stays out in .rb2cignore
           --command TEXT      The command that `rb2c build` will get
-          --keep FOLDER       The folder that `rb2c build` will get
+          --volume FOLDER     The folder that `rb2c build` will get
 
         The first `build`, `check` or `audit` of an app does the --fix by itself.
       TEXT

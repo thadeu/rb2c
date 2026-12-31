@@ -2,6 +2,7 @@
 
 require 'fileutils'
 require 'json'
+require 'pty'
 
 # The secrets are made here, so that no key is in the repository.
 RSpec.describe RB2C::Packer do
@@ -25,13 +26,13 @@ RSpec.describe RB2C::Packer do
   end
 
   # The fixture has only gems that the image has, so its lock is made without the network.
-  def pack(home: nil, **)
-    env = { 'BUNDLE_GEMFILE' => "#{app}/Gemfile" }
+  def pack(home: nil, without: nil, volumes: ['storage'], **)
+    env = { 'BUNDLE_GEMFILE' => "#{app}/Gemfile", 'BUNDLE_WITHOUT' => without }
     env.merge!('GEM_HOME' => home, 'GEM_PATH' => home) if home
     output, status = Bundler.with_unbundled_env { Open3.capture2e(env, 'bundle', 'lock', '--local', chdir: app) }
     raise output unless status.success?
 
-    packer = described_class.new(app, "#{@folder}/work", **)
+    packer = described_class.new(app, "#{@folder}/work", volumes:, **)
     Bundler.with_unbundled_env { with_gemfile(env) { packer.pack("#{@folder}/packed") } }
 
     packer
@@ -63,7 +64,7 @@ RSpec.describe RB2C::Packer do
       'args' => ['one', 'two'], 'child' => "#{RUBY_VERSION} 99.0.0", 'find' => '99.0.0',
       'runs' => 2, 'loud' => 0.705639, 'c' => true,
       'yaml' => { 'name' => 'web' }, 'digest' => 'ca978112', 'data' => 'the data of the file',
-      'env' => 'production', 'secrets' => ['.env', 'config/public.pem']
+      'env' => [nil, nil], 'secrets' => ['.env', 'config/public.pem']
     )
     expect(packer.secrets).to eq(['.env'])
     expect(Dir.children("#{@folder}/packed.data")).to include('storage', 'versions')
@@ -103,6 +104,29 @@ RSpec.describe RB2C::Packer do
     expect(Dir.children(versions)).to eq([id])
   end
 
+  # Another process has the lock, so the first start has to wait, and the ball has the time to turn.
+  it 'shows a ball in a terminal while it opens' do
+    pack(command: ['bin/server'])
+    Dir.mkdir("#{@folder}/packed.data")
+    text = +''
+
+    File.open("#{@folder}/packed.data/lock", 'w') do |lock|
+      lock.flock(File::LOCK_EX)
+      env = { 'TERM' => 'xterm', 'NO_COLOR' => nil, 'RB2C_DATA' => "#{@folder}/packed.data" }
+
+      PTY.spawn(env, "#{@folder}/packed") do |output, _, _|
+        text << output.readpartial(4096) until text.include?('0.5s')
+        lock.flock(File::LOCK_UN)
+        loop { text << output.readpartial(4096) }
+      rescue EOFError, Errno::EIO
+        break
+      end
+    end
+
+    expect(text.force_encoding('UTF-8')).to match(/\e\[33m[◐◓◑◒]\e\[0m opening packed \e\[90m0\.3s/)
+    expect(text.split("\r\e[K").last).not_to include('opening')
+  end
+
   it 'compiles the gems of --gem, and never loads the ones of the machine' do
     File.write("#{app}/bin/server", <<~RUBY)
       require 'bundler/setup'
@@ -117,18 +141,18 @@ RSpec.describe RB2C::Packer do
     expect(packer.unit.entries.keys.map(&:title)).to include('Find.total')
   end
 
-  it 'keeps the folders of --keep between two versions, and takes --env' do
+  it 'keeps the volumes between two versions, and takes --env' do
     FileUtils.mkdir_p("#{app}/public/uploads")
     File.write("#{app}/public/uploads/old", 'of the developer')
     File.write("#{app}/bin/server", <<~RUBY)
       File.write('public/uploads/file', ENV.fetch('COLOR'), mode: 'a')
       puts Dir.children('public/uploads'), File.read('public/uploads/file')
     RUBY
-    pack(command: ['bin/server'], keep: ['public/uploads/'], env: { 'COLOR' => 'red' })
+    pack(command: ['bin/server'], volumes: ['public/uploads/'], env: { 'COLOR' => 'red' })
     first = packed.first
     File.write("#{app}/new", 'another version')
     FileUtils.rm_rf("#{@folder}/work")
-    pack(command: ['bin/server'], keep: ['public/uploads'], env: { 'COLOR' => 'red' })
+    pack(command: ['bin/server'], volumes: ['public/uploads'], env: { 'COLOR' => 'red' })
 
     expect([first, packed(env: { 'COLOR' => 'blue' }).first]).to eq(["file\nred\n", "file\nredblue\n"])
     expect(Dir.children("#{@folder}/packed.data/versions").size).to eq(2)
@@ -140,7 +164,7 @@ RSpec.describe RB2C::Packer do
     sizes = Array.new(2) do
       FileUtils.rm_rf("#{app}/work")
       pack(command: ['bin/server'])
-      expect(packed.first.split - ['storage', 'log', 'tmp']).to all(start_with('tmp/'))
+      expect(packed.first.split).to eq(['storage'])
 
       File.size("#{app}/packed")
     end
@@ -152,6 +176,18 @@ RSpec.describe RB2C::Packer do
     FileUtils.rm_rf("#{app}/work")
     pack(command: ['bin/server'])
     expect(File.size("#{app}/packed") - sizes.min).to be < 1_000
+  end
+
+  it 'takes the variables of a file, and the machine comes first' do
+    File.write("#{app}/bin/server", "p ENV.values_at('ONE', 'TWO', 'THREE'), ARGV")
+    pack(command: ['bin/server'], env: { 'TWO' => 'of the build' })
+    File.write("#{@folder}/.env", "ONE=1\nTWO=2\nTHREE=3\n")
+    all = %(["1", "2", "mine"]\n)
+
+    expect(packed('--env', '.env', env: { 'THREE' => 'mine' }).first).to eq("#{all}[]\n")
+    expect(packed('--env=.env', 'server', 'x', env: { 'THREE' => 'mine' }).first).to eq("#{all}[\"x\"]\n")
+    expect(packed(env: { 'THREE' => 'mine', 'RB2C_ENV' => '.env' }).first).to eq("#{all}[]\n")
+    expect(packed('--env', 'nothing').first).to match(/\Arb2c: --env: No such file or directory.*nothing\n\z/)
   end
 
   it 'compiles all the Ruby of the app, and leaves what is not Ruby' do
@@ -177,13 +213,24 @@ RSpec.describe RB2C::Packer do
   end
 
   it 'says before the build that a command or a folder is wrong' do
-    folders = ['..', '/tmp', 'versions/a', 'config.ru'].map { { command: ['bin/server'], keep: [it] } }
+    folders = ['..', '/tmp', 'versions/a', 'config.ru'].map { { command: ['bin/server'], volumes: [it] } }
     wrong = [{ command: ['bin/nothing'] }, {}, *folders]
 
     wrong.each do |options|
       FileUtils.rm_rf("#{@folder}/work")
-      expect { pack(**options) }.to raise_error(RB2C::Error, /command|--keep/)
+      expect { pack(**options) }.to raise_error(RB2C::Error, /command|volume/)
     end
+  end
+
+  it 'has the gems of all the groups, and says it when BUNDLE_WITHOUT left out one that the app needs' do
+    File.write("#{app}/Gemfile", "\ngroup(:development) { gem 'json', require: 'json/nothing' }\n", mode: 'a')
+    File.write("#{app}/bin/server", "require 'bundler/setup'\nBundler.require(ENV['GROUP'])\nputs JSON::VERSION")
+    pack(command: ['bin/server'])
+    expect(packed(env: { 'GROUP' => 'development' }).first).to include('GemRequireError', 'json/nothing')
+
+    FileUtils.rm_rf("#{@folder}/work")
+    pack(command: ['bin/server'], without: 'development:test')
+    expect(packed(env: { 'GROUP' => 'development' }).first).to match(/\Arb2c: the app asks for its gems of dev.*\n\z/)
   end
 
   it 'says that a gem of --gem is not there' do

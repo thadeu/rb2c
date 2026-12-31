@@ -88,7 +88,7 @@ module RB2C
     def join(output)
       work = File.dirname(@root)
       press = ['compression_tool', '-encode', '-a', 'lzma'] if @trim
-      Archive.new(@root, press:).write("#{work}/pack", name: File.basename(output), web: @web)
+      Archive.new(@root, press:, others: @in_place).write("#{work}/pack", name: File.basename(output), web: @web)
       cc("#{work}/launcher.o", '-lz', '-lcompression', '-o', "#{output}#{Archive::UNREADY}",
          '-sectcreate', '__RB2C', '__pack', "#{work}/pack")
 

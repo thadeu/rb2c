@@ -5,6 +5,7 @@ require 'rb2c'
 require 'rb2c/build'
 require 'rb2c/help'
 require 'rb2c/options'
+require 'rb2c/run'
 require 'rb2c/test'
 
 module RB2C
@@ -58,7 +59,7 @@ module RB2C
 
     def build(*) = Build.new.build(*)
 
-    def start(*) = Build.new.start(*)
+    def start(*args) = Run.new.start(args)
 
     def extension(*) = Build.new.extension(*)
 
@@ -73,7 +74,7 @@ module RB2C
     def audit(*args)
       options = options(args) { it.parse!(args) }
       prepare(args.first || '.')
-      audit = Audit.new(args.first || '.', **options.slice(:command, :keep))
+      audit = Audit.new(args.first || '.', **options.slice(:command, :volumes))
       found = audit.findings
 
       added = options[:fix] ? audit.fix(found) : []

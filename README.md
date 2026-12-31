@@ -94,12 +94,21 @@ The methods that calculate are in C, and what the script requires is inside: oth
 ```bash
 cd shop
 
+cat > .rb2c <<END
+command: bin/rails server
+volumes: [storage, log, tmp]
+END
+
 rb2c test                 # your tests, with the methods in C
 rb2c build                # makes the file `shop`: Ruby, the gems, the libraries and the app
 
+export RAILS_ENV=production
 ./shop rails db:prepare
 ./shop                    # bin/rails server
 ```
+
+`.rb2c` says what the app runs, and the folders that it writes. It goes to git. Sinatra, Hanami and any other app with a `config.ru` have their own,
+as `command: puma`. The file has no environment of its own, as a program of Go. The variables come from the machine, or from a file: `./shop --env .env`.
 
 It is your CRuby with your gems, so views, credentials, jobs, C extensions and YJIT work as before. More in
 [An app with a Gemfile](docs/apps.md#an-app-with-a-gemfile).
@@ -222,7 +231,7 @@ A `--static` binary has CRuby inside, and no gems. That part is built once, in a
 | `rb2c build main.rb` | One file from a script, and what it requires |
 | `rb2c build` | One file from this folder, with its name: a Rails app, `main.rb`, `app.rb`, or the only script. It prints one line, and `-v` prints all |
 | `rb2c test` | Runs your RSpec or Minitest with the methods in C, to see that nothing changes |
-| `rb2c run main.rb` | Builds it, runs it with its arguments, and leaves nothing |
+| `rb2c run main.rb` | Runs a script, or an app, with its methods in C and your Ruby. It makes no file, so it starts at once |
 | `rb2c audit` | Says what is wrong before the build: secrets, folders for developers, a wrong command. `--fix` writes `.rb2cignore`, and the first build of an app does it by itself |
 | `rb2c check` | Shows which methods of this folder go to C, and why the others stay in Ruby. `rb2c check file.rb` looks at one file |
 | `rb2c ext app.rb folder` | Only the C, as an extension for the Ruby that you have. Nothing is packed |
@@ -238,8 +247,9 @@ The most useful options of `build`:
 | `--platform all` | a file for each system that this machine can make, at the same time. Or a list: `linux/amd64,linux/arm64` |
 | `--gem chunky_png` | this gem also goes to C |
 | `--lib libvips.so.42` | a library that a gem opens by itself |
-| `--keep public/uploads` | a folder that the app writes |
-| `--command exe/tool` | what the file runs |
+| `--volume public/uploads` | one more folder that the app writes, with those of `.rb2c` |
+| `--env KEY=value` | a variable for when the machine has none. For a `.env`, it is the file that takes it: `./shop --env .env` |
+| `--command exe/tool` | what the file runs, in place of the one of `.rb2c` |
 
 ## How it works
 

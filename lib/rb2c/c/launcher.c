@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <ftw.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -17,6 +18,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include <zlib.h>
 
@@ -56,9 +58,81 @@ struct source {
   size_t at, filled;
 };
 
+/*
+ * A person who waits sees a ball, and for how long. It starts late, so a small app shows nothing. A file or a log gets
+ * nothing.
+ */
+#define CLEAR "\r\033[K"
+
+static struct {
+  pthread_t thread;
+  pthread_mutex_t lock;
+  pthread_cond_t end;
+  const char *name;
+  bool on, drawn, over;
+} ball = { .lock = PTHREAD_MUTEX_INITIALIZER, .end = PTHREAD_COND_INITIALIZER };
+
+static void *turn(void *unused)
+{
+  static const char *const parts[] = { "◐", "◓", "◑", "◒" };
+
+  (void)unused;
+  pthread_mutex_lock(&ball.lock);
+
+  for (int tick = 0; !ball.over; tick++) {
+    struct timespec until;
+
+    if (tick >= 3) {
+      fprintf(stderr, CLEAR "\033[33m%s\033[0m opening %s \033[90m%d.%ds\033[0m",
+              parts[tick % 4], ball.name, tick / 10, tick % 10);
+      ball.drawn = true;
+    }
+
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_nsec += 100000000;
+
+    if (until.tv_nsec >= 1000000000) {
+      until.tv_sec++;
+      until.tv_nsec -= 1000000000;
+    }
+
+    pthread_cond_timedwait(&ball.end, &ball.lock, &until);
+  }
+
+  if (ball.drawn) fprintf(stderr, CLEAR);
+
+  pthread_mutex_unlock(&ball.lock);
+
+  return NULL;
+}
+
+static void start_ball(const char *name)
+{
+  const char *terminal = getenv("TERM");
+
+  if (!isatty(STDERR_FILENO) || getenv("NO_COLOR") || (terminal && strcmp(terminal, "dumb") == 0)) return;
+
+  ball.name = name;
+  ball.on = pthread_create(&ball.thread, NULL, turn, NULL) == 0;
+}
+
+static void end_ball(void)
+{
+  if (!ball.on) return;
+
+  pthread_mutex_lock(&ball.lock);
+  ball.over = true;
+  pthread_cond_signal(&ball.end);
+  pthread_mutex_unlock(&ball.lock);
+  pthread_join(ball.thread, NULL);
+  ball.on = false;
+}
+
 static void stop(const char *format, ...)
 {
   va_list list;
+
+  end_ball();
 
   va_start(list, format);
   fprintf(stderr, "rb2c: ");
@@ -212,11 +286,121 @@ static void take(struct source *s, char *to, size_t size)
   }
 }
 
-static void copy_file(struct source *s, const char *path, uint64_t size, int mode)
+/*
+ * The gems of an app can have 50,000 small files, and the time goes to make each one. So one thread reads the archive, and
+ * these write. A folder is always made before its files are in the list.
+ */
+#define WRITERS 4
+#define SMALL (1 << 20)
+#define WAITING (32 << 20)
+
+struct file { struct file *next; size_t size; int mode; char *path; char data[]; };
+
+static struct {
+  pthread_t threads[WRITERS];
+  pthread_mutex_t lock;
+  pthread_cond_t more, room;
+  struct file *first, *last;
+  size_t waiting;
+  bool end;
+} writers = { .lock = PTHREAD_MUTEX_INITIALIZER, .more = PTHREAD_COND_INITIALIZER, .room = PTHREAD_COND_INITIALIZER };
+
+static int make_file(const char *path, int mode)
 {
   int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, mode);
 
   if (fd < 0) stop("cannot write %s: %s", path, strerror(errno));
+
+  return fd;
+}
+
+static void *write_files(void *unused)
+{
+  (void)unused;
+
+  for (;;) {
+    struct file *file;
+    int fd;
+
+    pthread_mutex_lock(&writers.lock);
+
+    while (!writers.first && !writers.end) pthread_cond_wait(&writers.more, &writers.lock);
+
+    file = writers.first;
+
+    if (file) {
+      writers.first = file->next;
+      writers.waiting -= file->size;
+      pthread_cond_signal(&writers.room);
+    }
+
+    pthread_mutex_unlock(&writers.lock);
+
+    if (!file) return NULL;
+
+    fd = make_file(file->path, file->mode);
+
+    if (write(fd, file->data, file->size) != (ssize_t)file->size || close(fd) != 0) {
+      stop("cannot write %s: %s", file->path, strerror(errno));
+    }
+
+    free(file);
+  }
+}
+
+static void start_writers(void)
+{
+  for (int i = 0; i < WRITERS; i++) {
+    if (pthread_create(&writers.threads[i], NULL, write_files, NULL) != 0) stop("cannot start a thread");
+  }
+}
+
+static void end_writers(void)
+{
+  pthread_mutex_lock(&writers.lock);
+  writers.end = true;
+  pthread_cond_broadcast(&writers.more);
+  pthread_mutex_unlock(&writers.lock);
+
+  for (int i = 0; i < WRITERS; i++) pthread_join(writers.threads[i], NULL);
+}
+
+static void give_file(struct source *s, const char *path, size_t size, int mode)
+{
+  struct file *file = malloc(sizeof(*file) + size + strlen(path) + 1);
+
+  if (!file) stop("no memory");
+
+  file->next = NULL;
+  file->size = size;
+  file->mode = mode;
+  file->path = file->data + size;
+  strcpy(file->path, path);
+  take(s, file->data, size);
+
+  pthread_mutex_lock(&writers.lock);
+
+  while (writers.waiting > WAITING) pthread_cond_wait(&writers.room, &writers.lock);
+
+  if (writers.first) writers.last->next = file;
+  else writers.first = file;
+
+  writers.last = file;
+  writers.waiting += size;
+  pthread_cond_signal(&writers.more);
+  pthread_mutex_unlock(&writers.lock);
+}
+
+static void copy_file(struct source *s, const char *path, uint64_t size, int mode)
+{
+  int fd;
+
+  if (size <= SMALL) {
+    give_file(s, path, size, mode);
+    return;
+  }
+
+  fd = make_file(path, mode);
 
   while (size > 0) {
     size_t part;
@@ -315,7 +499,9 @@ static void first_run(FILE *file, long begin, const struct trailer *t, const cha
 
   if (s->xz && !open_xz(s)) stop("this program cannot read xz");
 
+  start_writers();
   open_files(s, part);
+  end_writers();
   inflateEnd(&s->z);
   free(s);
 
@@ -555,7 +741,12 @@ int main(int argc, char **argv)
   data_folder(&t, data);
   join(root, "%s/versions/%.32s", data, t.id);
 
-  if (access(root, F_OK) != 0) first_run(file, begin, &t, data, root);
+  if (access(root, F_OK) != 0) {
+    t.name[sizeof(t.name) - 1] = 0;
+    start_ball(t.name);
+    first_run(file, begin, &t, data, root);
+    end_ball();
+  }
 
   fclose(file);
   run(root, "start.rb", argc, argv);

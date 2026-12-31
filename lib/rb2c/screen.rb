@@ -37,11 +37,24 @@ module RB2C
       private
 
       def turn(owner)
+        start = now
+
         BALL.cycle do |one|
-          $stderr.print "#{CLEAR}#{paint(one, :yellow, $stderr)} #{owner.thread_variable_get(:rb2c_step)}"
+          text = owner.thread_variable_get(:rb2c_step)
+          $stderr.print "#{CLEAR}#{paint(one, :yellow, $stderr)} #{text} #{paint(clock(now - start), :gray, $stderr)}"
           sleep 0.1
         end
       end
+
+      # The time from the start, of all the steps.
+      def clock(seconds)
+        return format('%.1fs', seconds) if seconds < 60
+
+        minutes, rest = seconds.to_i.divmod(60)
+        "#{minutes}m#{rest.to_s.rjust(2, '0')}s"
+      end
+
+      def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
   end
 end

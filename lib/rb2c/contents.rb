@@ -11,12 +11,12 @@ module RB2C
 
     attr_reader :app, :ignore
 
-    # keep: folders that the app writes. made: paths of this build, such as the pack that is there from the last time.
+    # volumes: folders that the app writes. made: paths of this build, such as the pack from the last time.
     # only: the files of a script, when it does not need the others.
-    def initialize(app, keep: [], made: [], only: nil)
+    def initialize(app, volumes: [], made: [], only: nil)
       @app = app
       @ignore = Ignore.of("#{app}/#{FILE}")
-      @keep = keep
+      @volumes = volumes
       @made = made
       @only = only
     end
@@ -43,13 +43,17 @@ module RB2C
     # A socket or a pipe is of a program that runs now.
     def out?(path, stat)
       return true unless wanted?(path)
-      return true if @ignore.hidden?(path, folder: stat.directory?) || @keep.include?(path)
+      return true if @ignore.hidden?(path, folder: stat.directory?) || @volumes.include?(path)
 
       made?(path) || pack?(path, stat) || !(stat.file? || stat.directory? || stat.symlink?)
     end
 
-    # What rb2c made before, with any name, is never a part of the app.
-    def pack?(path, stat) = stat.file? && stat.executable? && Archive.pack?("#{@app}/#{path}")
+    # What rb2c made before, with any name, is never a part of the app. Its data can also have a database.
+    def pack?(path, stat)
+      return path.end_with?('.data') && Dir["#{@app}/#{path}/versions/*/keep"].any? if stat.directory?
+
+      stat.file? && stat.executable? && Archive.pack?("#{@app}/#{path}")
+    end
 
     def wanted?(path) = @only.nil? || @only.any? { it == path || it.start_with?("#{path}/") }
 

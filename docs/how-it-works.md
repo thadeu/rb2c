@@ -18,13 +18,13 @@ app.rb ── Program ── Unit ── Compiler ── app.c ── gcc ──
 | `c/values.c` | what comes from Ruby: `@variables`, constants and strings, and how to put a string back |
 | `c/hook.c` | puts the C in the place of the Ruby method |
 | `builder.rb`, `bytecode.rb`, `boot.rb`, `c/main.c` | the extension, and the binary of `--static` |
-| `packer.rb`, `contents.rb`, `ignore.rb`, `keep.rb`, `ruby_files.rb`, `gem_files.rb`, `survey.rb`, `archive.rb` | the file of a script or an app: what goes in |
+| `packer.rb`, `contents.rb`, `ignore.rb`, `config.rb`, `volumes.rb`, `ruby_files.rb`, `gem_files.rb`, `survey.rb`, `archive.rb` | the file of a script or an app: what goes in |
 | `linux.rb`, `mac.rb`, `mach_o.rb` | the same for each system: its libraries, and how it becomes one file |
 | `target.rb`, `docker.rb`, `platforms.rb` | for which machine, how to build for a Linux that is not this one, and for many |
 | `script.rb`, `requires.rb` | what a script needs: only the files that it requires, or all of its folder |
 | `audit.rb`, `secrets.rb` | what is wrong with an app. The packer does not judge, it only obeys `.rb2cignore` |
 | `cli.rb`, `build.rb`, `options.rb`, `help.rb`, `screen.rb` | the commands, and what a person sees |
-| `test.rb`, `swap.rb` | the tests of the app, with its methods in C |
+| `run.rb`, `test.rb`, `swapped.rb`, `swap.rb`, `first.rb` | the app and its tests, with your Ruby and the methods in C, and no pack |
 | `check.rb`, `table.rb`, `words.rb` | which methods go to C, and why the others do not |
 | `c/launcher.c`, `preload.rb`, `start.rb` | the file of a script or an app: what runs first |
 | `install.sh`, `packaging/` | how people get rb2c: the installer, and the formula of Homebrew |

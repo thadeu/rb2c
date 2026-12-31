@@ -24,7 +24,7 @@ puts JSON.generate(
   yaml: YAML.load_file('config/app.yml'),
   digest: OpenSSL::Digest::SHA256.hexdigest('a')[0, 8],
   data: DATA.read.strip,
-  env: ENV.fetch('RAILS_ENV'),
+  env: ENV.values_at('RAILS_ENV', 'RACK_ENV'),
   secrets: Dir.glob('{.env,config/*.{key,pem}}', File::FNM_DOTMATCH).sort
 )
 

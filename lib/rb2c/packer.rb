@@ -4,10 +4,12 @@ require 'fileutils'
 require 'json'
 require 'open3'
 require 'rb2c/archive'
+require 'rb2c/audit'
 require 'rb2c/builder'
+require 'rb2c/config'
 require 'rb2c/contents'
 require 'rb2c/gem_files'
-require 'rb2c/keep'
+require 'rb2c/volumes'
 require 'rb2c/linux'
 require 'rb2c/mac'
 require 'rb2c/outside'
@@ -27,17 +29,12 @@ module RB2C
     include RubyFiles
     include(Target.here.os == 'darwin' ? Mac : Linux)
 
-    # An app with a `config.ru`, when nobody says something else: what it writes, and its variables.
-    WEB = { keep: ['storage', 'log', 'tmp', 'tmp/pids', 'tmp/cache'].freeze,
-            env: { 'RAILS_ENV' => 'production', 'RACK_ENV' => 'production' }.freeze, }.freeze
-    RAILS = ['bin/rails', 'server'].freeze
-
     # secrets: paths that went in, and can be there by mistake. oldest: the macOS that the file is for.
     attr_reader :times, :unit, :secrets, :oldest
 
     # libraries: names of libraries that a gem opens by itself, such as libvips.so.42. No file says that it needs them.
     # gems: names of gems that also go to C. The others stay as they are.
-    # keep: folders that the app writes, such as public/uploads. env: variables for when the machine has none.
+    # volumes: folders that the app writes, such as public/uploads. env: variables for when the machine has none.
     # script: a Script, which is a tool, also in the folder of a web app. trim: a smaller file, in more time.
     def initialize(app, folder, command: nil, script: nil, **more)
       @app = File.expand_path(app)
@@ -45,12 +42,14 @@ module RB2C
       @root = "#{folder}/root"
       @only = script&.files
       @trim = more[:trim]
-      script ? @command = [script.name] : find_kind(command)
-      settle(@web ? WEB : { keep: [], env: {} }, more)
+      @in_place = {}
+      @web = script.nil? && File.file?("#{@app}/config.ru")
+      @command = script ? [script.name] : command
+      settle(more)
       @times = {}
       @secrets = []
 
-      raise Error, 'there is no bin/rails: say what to run, as in --command puma' unless @command
+      raise Error, Config::MISSING unless @command
     end
 
     def pack(output)
@@ -67,17 +66,19 @@ module RB2C
       step(@trim ? 'xz' : 'gzip') { join(output) }
     end
 
-    private
-
-    def find_kind(command)
-      @web = File.file?("#{@app}/config.ru")
-      @command = command || (RAILS if @web && File.file?("#{@app}/#{RAILS.first}"))
+    # The folders that went in, and that only a developer needs. A volume is a link.
+    def extra
+      Audit::WEIGHT.select { |name| File.directory?("#{@root}/app/#{name}") && !File.symlink?("#{@root}/app/#{name}") }
     end
 
-    def settle(usual, more)
+    private
+
+    def settle(more)
       @libraries, @gems = more.values_at(:libraries, :gems).map { it || [] }
-      @keep = Keep.new(@app, [*usual[:keep], *more[:keep]])
-      @env = usual[:env].merge(more[:env] || {})
+      @volumes = Volumes.new(@app, more[:volumes] || [])
+
+      # A pack never says if it runs in production or in development. The machine does, or its own --env
+      @env = more[:env] || {}
     end
 
     def survey
@@ -86,7 +87,8 @@ module RB2C
 
     # What the code requires, when there is no Gemfile to say it.
     def required
-      files = Contents.new(@app, keep: @keep.paths, only: @only).each.filter_map { |path, stat| path if stat.file? }
+      contents = Contents.new(@app, volumes: @volumes.paths, only: @only)
+      files = contents.each.filter_map { |path, stat| path if stat.file? }
 
       files.select { it.end_with?('.rb') || it == @command.first }
            .flat_map { Requires.new("#{@app}/#{it}").names }.uniq
@@ -105,7 +107,7 @@ module RB2C
       # The gems have their own place in the pack, also when they are installed inside the app
       gems = @ruby[:gems].reject { it[:path] }.map { it[:base] }.uniq
 
-      Contents.new(@app, keep: @keep.paths, made: made + gems, only: @only).each do |path, stat|
+      Contents.new(@app, volumes: @volumes.paths, made: made + gems, only: @only).each do |path, stat|
         target = "#{@root}/app/#{path}"
         next FileUtils.mkdir_p(target) if stat.directory?
 
@@ -113,7 +115,7 @@ module RB2C
         FileUtils.copy_entry("#{@app}/#{path}", target, true)
       end
 
-      @keep.link("#{@root}/app")
+      @volumes.link("#{@root}/app")
       find_command
     end
 
@@ -152,12 +154,12 @@ module RB2C
     end
 
     def write_settings
-      ['start', 'preload'].each { FileUtils.cp("#{__dir__}/#{it}.rb", "#{@root}/#{it}.rb") }
+      ['start', 'preload', 'env_file'].each { FileUtils.cp("#{__dir__}/#{it}.rb", "#{@root}/#{it}.rb") }
       copy(launcher, "#{@root}/bin/ruby")
       copy_system
 
       File.write("#{@root}/command", [@web ? 'web' : 'tool', *@command].join("\n"))
-      File.write("#{@root}/keep", @keep.folders.join("\n"))
+      File.write("#{@root}/keep", @volumes.folders.join("\n"))
       File.write("#{@root}/prefix", @ruby[:prefix])
       File.write("#{@root}/env", env.map { |key, value| "#{key}=#{value}\n" }.join)
     end

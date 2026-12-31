@@ -4,22 +4,23 @@ require 'English'
 require 'rb2c/check'
 require 'rb2c/outside'
 require 'rb2c/screen'
+require 'rb2c/swapped'
 require 'tmpdir'
 
 module RB2C
-  # `rb2c test`: the tests of the app, with its methods in C. The files stay as they are: Ruby gets the other text of
-  # each one when it loads it.
+  # `rb2c test`: the tests of the app, with its methods in C.
   class Test
     include Outside
+    include Swapped
 
     def start(args)
       command = tests(args - ['./...'])
 
       Dir.mktmpdir do |folder|
-        size = Screen.spin('ruby to C') { compile(folder) }
+        size = Screen.spin('ruby to C') { swap(Check.ruby_of('.'), folder) }
         warn "#{size} #{size == 1 ? 'method' : 'methods'} in C"
 
-        system(outside.merge(variables(folder)), *command)
+        system(outside.merge(swapped(folder)), *command)
         tell(folder)
       end
 
@@ -37,27 +38,6 @@ module RB2C
                 end
 
       [*(['bundle', 'exec'] if File.file?('Gemfile')), *command, *args]
-    end
-
-    def compile(folder)
-      unit = Unit.new(Check.ruby_of('.').map { File.realpath(it) })
-      paths = unit.entries.keys.map(&:file).uniq
-      return 0 if paths.empty?
-
-      File.write("#{folder}/app.c", unit.c_code)
-      shared("#{folder}/rb2c_app", *headers, "#{folder}/app.c")
-
-      paths.each_with_index { |path, index| File.binwrite("#{folder}/#{index}.rb", unit.ruby_code(path)) }
-      File.write("#{folder}/files", paths.join("\n"))
-
-      unit.entries.size
-    end
-
-    def variables(folder)
-      return {} unless File.file?("#{folder}/files")
-
-      { 'RUBYOPT' => "#{outside.fetch('RUBYOPT') { ENV.fetch('RUBYOPT', nil) }} -r#{__dir__}/swap.rb".strip,
-        'RB2C_SWAP' => folder, }
     end
 
     # The tests can pass and never load a file with a method in C. Then they say nothing about it.

@@ -85,6 +85,10 @@ Metrics/BlockLength:
 Metrics/ClassLength:
   Max: 150
 
+# `help.rb` is text
+Metrics/ModuleLength:
+  CountAsOne: ['heredoc']
+
 Metrics/MethodLength:
   Max: 15
 

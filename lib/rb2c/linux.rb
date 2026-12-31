@@ -69,7 +69,7 @@ module RB2C
 
     def join(output)
       press = ['xz', '-6', '-c'] if @trim
-      Archive.new(@root, press:).write(output, launcher:, name: File.basename(output), web: @web)
+      Archive.new(@root, press:, others: @in_place).write(output, launcher:, name: File.basename(output), web: @web)
     end
 
     # When rb2c is itself a pack, it has one: its `ruby`. Then the machine needs no compiler for it.

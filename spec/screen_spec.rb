@@ -23,8 +23,14 @@ RSpec.describe RB2C::Screen do
   it 'turns a yellow ball in a terminal, and takes it away at the end' do
     text = terminal(*command)
 
-    expect(text).to include("\e[33m◐\e[0m gems", "\e[33m◓\e[0m gems")
+    expect(text).to include("\e[33m◐\e[0m gems \e[90m0.0s", "\e[33m◓\e[0m gems \e[90m0.1s")
     expect(text).to end_with("\r\e[K\e[32m✓\e[0m ok\r\n")
+  end
+
+  it 'says for how long it works' do
+    times = [0.04, 59.94, 60, 725.9].map { described_class.send(:clock, it) }
+
+    expect(times).to eq(['0.0s', '59.9s', '1m00s', '12m05s'])
   end
 
   it 'prints only text for another program, and with NO_COLOR' do

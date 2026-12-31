@@ -15,24 +15,35 @@ module RB2C
 
   # Why a method stays in Ruby.
   class Skip < StandardError
+    # A large app has 90,000 of them, and nobody reads where they come from. Ruby makes no list when there is one.
+    def backtrace = []
   end
 
   # A method as written: `key` is its owner, "Work." for `def self.x` of Work and "Work#" for a normal method.
   # `place` is where the C goes in: :hook takes the place of the method, and :inside is a line at its start.
-  Definition = Data.define(:id, :key, :scope, :name, :node, :arguments, :file, :place, :both, :ruby) do
+  # `found` keeps what `nodes` found: the same method is read hundreds of times.
+  Definition = Data.define(:id, :key, :scope, :name, :node, :arguments, :file, :place, :both, :ruby, :found) do
     def singleton? = key.end_with?('.')
     def title = "#{key}#{name}"
     def params = arguments.names
 
     # Without the ones inside a `raise`, which the C never runs.
     def nodes(*types)
-      found = []
-      Program.each_node(node.body) { |one| found << one if types.any? { one.is_a?(it) } } if node.body
-
-      found
+      found[types] ||= all.select { |one| types.any? { one.is_a?(it) } }.freeze
     end
 
     def calls = nodes(Prism::CallNode)
+
+    # Each method has its own number. To compare all of its parts would be slow.
+    def ==(other) = other.is_a?(self.class) && id == other.id
+    def eql?(other) = self == other
+    def hash = id.hash
+
+    private
+
+    def all
+      found[:all] ||= [].tap { |list| Program.each_node(node.body) { list << it } if node.body }
+    end
   end
 
   # Every method and every constant of the files.
@@ -248,7 +259,7 @@ module RB2C
       place = nil if singleton && node.receiver
 
       @methods << Definition.new(id: @methods.size, key:, scope:, name: node.name, node:, arguments:, place:,
-                                 file: path, both: !single && @functions.include?(owner), ruby: ruby?(node))
+                                 file: path, both: !single && @functions.include?(owner), ruby: ruby?(node), found: {})
     end
   end
 end

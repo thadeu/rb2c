@@ -58,7 +58,7 @@ needs an emulator: in GitHub Actions that is `docker/setup-qemu-action`. We did 
 | `go build -x` | `rb2c build -x` | each command |
 | `go build -C folder` | `rb2c build -C folder` | the first option, as in Go. It works in each command |
 | `go build -ldflags="-s -w"` | the same line | it does nothing: rb2c always leaves out those symbols |
-| `go run main.go a b` | `rb2c run main.rb a b` | with the exit code of the program |
+| `go run main.go a b` | `rb2c run main.rb a b` | with the exit code of the program. See [Run](apps.md#run-with-the-methods-in-c) |
 | `go env GOOS` | `rb2c env RB2COS` | |
 | `go version` | `rb2c version` | `rb2c version 0.1.0 darwin/arm64` |
 | `go tool dist list` | `rb2c tool dist list` | |

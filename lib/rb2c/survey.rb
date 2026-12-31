@@ -16,7 +16,6 @@ specs = []
 
 if bundled
   ENV['BUNDLE_GEMFILE'] ||= "#{folder}/Gemfile"
-  ENV['BUNDLE_WITHOUT'] ||= 'development:test'
   require 'bundler'
 
   specs = Bundler.load.specs.to_a
@@ -54,6 +53,6 @@ puts JSON.generate(
   extensions: Gem.extension_api_version,
   platform: Gem::Platform.local.to_s,
   headers: config.values_at('rubyhdrdir', 'rubyarchhdrdir'),
-  without: ENV.fetch('BUNDLE_WITHOUT', nil),
+  without: bundled ? Bundler.settings[:without].join(':') : nil,
   gems:
 )

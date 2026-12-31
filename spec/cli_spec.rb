@@ -54,7 +54,7 @@ RSpec.describe 'rb2c' do
   it 'says what to do when it cannot know what to run' do
     expect(build('one.rb', 'two.rb')).to eq("rb2c: which one? rb2c build one.rb, or rb2c build two.rb\n")
     expect(build).to start_with('rb2c: there is no app here')
-    expect(build('config.ru')).to include('say what to run, as in --command puma')
+    expect(build('config.ru')).to include('say what it runs', 'command: puma', 'volumes: [storage')
   end
 
   describe 'the words of Go' do
@@ -77,6 +77,76 @@ RSpec.describe 'rb2c' do
 
       expect([output, status.exitstatus]).to eq([%(["-v", "one"]\n), 3])
       expect(Dir.children(@folder)).to eq(['main.rb'])
+    end
+
+    it 'runs the methods of a script in C, also the ones of its first file' do
+      File.write("#{@folder}/main.rb", <<~RUBY)
+        def total(n) = n.times.sum { |i| i * i }
+
+        p total(10), method(:total).source_location, __FILE__ == $0, __dir__, DATA.read
+        __END__
+        data
+      RUBY
+
+      expect(go('run', 'main.rb').first).to eq("285\nnil\ntrue\n#{@folder.inspect}\n\"data\\n\"\n")
+    end
+
+    # An app that has its command in bin/, and one with an option that Go has too.
+    it 'runs a command of an app, and gives it all its arguments' do
+      Dir.mkdir("#{@folder}/bin")
+      File.write("#{@folder}/config.ru", '')
+      File.write("#{@folder}/bin/rails", 'p [Dir.pwd, *ARGV]')
+      File.write("#{@folder}/bin/hello", "#!/bin/sh\necho hello $1")
+      File.chmod(0o755, "#{@folder}/bin/hello")
+
+      expect(go('run').first).to include('say what it runs')
+      File.write("#{@folder}/.rb2c", "command: bin/rails server\n")
+
+      expect(go('run').first).to eq("#{[@folder, 'server'].inspect}\n")
+      expect(go('run', '--command', 'bin/rails test').first).to eq("#{[@folder, 'test'].inspect}\n")
+      expect(go('run', '.', 'rails', 'server', '-p', '1').first).to eq("#{[@folder, 'server', '-p', '1'].inspect}\n")
+      expect(go('run', '.', 'hello', 'you').first).to eq("hello you\n")
+    end
+
+    it 'builds an app with what its .rb2c says, and keeps its volumes in the next version' do
+      { 'config.ru' => '', '.rb2c' => "command: bin/count\nvolumes: [storage]\n", 'storage/mine' => '',
+        'bin/count' => "File.write('storage/runs', 'x', mode: 'a')\np Dir['storage/*'], File.size('storage/runs')", }
+        .each do |path, text|
+          FileUtils.mkdir_p(File.dirname("#{@folder}/#{path}"))
+          File.write("#{@folder}/#{path}", text)
+        end
+
+      Dir.mkdir("#{@folder}/log")
+      File.write("#{@folder}/.rb2cignore", '')
+
+      runs = Array.new(2) do |version|
+        File.write("#{@folder}/version", version)
+        expect(go('build', '-o', 'shop').first.lines.drop(1).join).to eq(<<~TEXT)
+          \s inside, and not needed to run: log
+          \s `rb2c audit --fix` leaves them out
+        TEXT
+
+        Open3.capture2e({ 'HOME' => @folder }, "#{@folder}/shop", chdir: @folder).first
+      end
+
+      expect(runs).to eq([1, 2].map { "[\"storage/runs\"]\n#{it}\n" })
+    end
+
+    it 'gives run the variables of a file, and never puts them in the file of build' do
+      File.write("#{@folder}/main.rb", 'p ENV.values_at("ONE", "TWO"), ARGV')
+      File.write("#{@folder}/.env", "ONE=1\nTWO=2\n")
+
+      expect(go('run', '--env', '.env', 'main.rb', '--env', 'x', env: { 'TWO' => 'mine' }).first)
+        .to eq(%(["1", "mine"]\n["--env", "x"]\n))
+      expect(go('build', '--env', '.env').first)
+        .to eq("rb2c: --env .env is for the file that you make: ./NAME --env .env\n")
+    end
+
+    it 'says at once that run makes no file' do
+      File.write("#{@folder}/config.ru", '')
+
+      expect(go('run', '-o', 'x').first).to eq("rb2c: run makes no file. For one: rb2c build -o NAME\n")
+      expect(go('run', '.', '-o', 'x').first).to start_with('rb2c: -o is not a command')
     end
 
     it 'puts the file where -o says, and goes to the folder of -C' do
@@ -157,8 +227,7 @@ RSpec.describe 'rb2c' do
       File.write("#{@folder}/bin/docker", <<~SH)
         #!/bin/sh
         [ "$1" = info ] && exit 0
-        echo "$@" | tr '\\n' ' ' >> #{@folder}/calls
-        echo >> #{@folder}/calls
+        printf '%s\\n' "$(echo "$@" | tr '\\n' ' ')" >> #{@folder}/calls
         for last; do :; done
         case "$last" in *amd64) [ -f #{@folder}/bad ] && { echo 'rb2c: no gcc' >&2; exit 1; } ;; esac
         echo "$last: $5, 1.0 MB"

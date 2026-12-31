@@ -4,7 +4,7 @@ module RB2C
   # The gems of the Gemfile, as they are installed.
   module GemFiles
     # What a gem has for people, for tools, and to compile itself. The licenses stay.
-    UNUSED = ['ext', 'sig', 'rbi', 'test', 'spec', 'doc', 'docs', 'examples', 'benchmark', 'README.md',
+    UNUSED = ['ext/', 'sig/', 'rbi/', 'test/', 'spec/', 'doc/', 'docs/', 'examples/', 'benchmark/', 'README.md',
               'CHANGELOG.md',].freeze
 
     private
@@ -19,8 +19,7 @@ module RB2C
         target = gem_folder(gem)
         next if File.exist?(target)
 
-        copy(gem[:dir], target)
-        clean(target)
+        copy_gem(gem, target)
         next if gem[:git]
 
         copy(gem[:spec], "#{@root}/gems/specifications/#{File.basename(gem[:spec])}")
@@ -57,15 +56,32 @@ module RB2C
       FileUtils.rm_f(["#{target}/gem_make.out", "#{target}/mkmf.log"])
     end
 
-    # What the compiler left, and the libraries that a gem brings for other versions of Ruby.
-    def clean(folder)
-      FileUtils.rm_f(Dir["#{folder}/ext/**/*.{o,so,bundle,a}"])
-      FileUtils.rm_rf(UNUSED.map { "#{folder}/#{it}" }) if @trim
-
-      Dir["#{folder}/lib/**/[0-9].[0-9]"].each do |path|
-        other = File.basename(path) != @ruby[:version][/\A\d+\.\d+/]
-        FileUtils.rm_rf(path) if other && Dir["#{path}/*.{so,bundle}"].any?
+    def copy_gem(gem, target)
+      out = left_out(gem[:dir])
+      names = Dir.glob('**/*', File::FNM_DOTMATCH, base: gem[:dir]).sort.reject do |name|
+        name.match?(%r{\Aext/.*\.(o|so|bundle|a)\z}) || out.any? { "#{name}/".start_with?(it) }
       end
+
+      names.each { put("#{gem[:dir]}/#{it}", "#{target}/#{it}", changes: @gems.include?(gem[:gem])) }
+    end
+
+    # Ruby files never change, except the ones of `--gem`, so the archive reads them where they are. A gem of icons has
+    # 45,000 of them, and a copy of each one is most of the time of a build.
+    def put(from, to, changes:)
+      stat = File.lstat(from)
+      return FileUtils.mkdir_p(to) if stat.directory?
+      return FileUtils.copy_entry(from, to, true) if changes || !stat.file? || !from.end_with?('.rb')
+
+      @in_place[to.delete_prefix("#{@root}/")] = from
+    end
+
+    # Folders: the libraries that a gem brings for other versions of Ruby and, for a small file, what does not run.
+    def left_out(folder)
+      others = Dir["#{folder}/lib/**/[0-9].[0-9]"].select do |path|
+        File.basename(path) != @ruby[:version][/\A\d+\.\d+/] && Dir["#{path}/*.{so,bundle}"].any?
+      end
+
+      [*others.map { "#{it.delete_prefix("#{folder}/")}/" }, *(UNUSED if @trim)]
     end
   end
 end

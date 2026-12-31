@@ -57,6 +57,18 @@ types. The build takes longer, so use it for the last one:
 
 On Linux, the same script goes from 13.9 MB to 9.7 MB. A gem that reads its own `ext/` while it runs does not work with `--trim`. We know of none.
 
+### Run, with the methods in C
+
+`rb2c run` is for the time when you write the code. It uses your Ruby and your gems, and makes no file, so it starts at once:
+
+```bash
+rb2c run main.rb one two          # what comes after the script is for the script
+rb2c run                          # an app: the command of its .rb2c
+rb2c run . rails console          # another command of the app
+```
+
+It runs in your folder, with the database that you use there.
+
 ### Test, with the methods in C
 
 `rb2c test` runs your own tests, with the methods that calculate in C, before you make the file:
@@ -82,12 +94,12 @@ gems.
 ```bash
 # where the app already runs: Ruby 4.0 or newer, `bundle install` done, assets built
 cd shop
-rb2c build                  # makes the file `shop`
+rb2c build                  # makes the file `shop`. It needs a file .rb2c, see below
 
 # on a machine without Ruby
-export SECRET_KEY_BASE=...
+export RAILS_ENV=production SECRET_KEY_BASE=...
 ./shop rails db:prepare
-./shop                      # bin/rails server
+./shop                      # the command of .rb2c
 ```
 
 | | Reads | Makes |
@@ -101,18 +113,51 @@ YAML, Zeitwerk, views, credentials and YJIT.
 
 For production with Docker, see [Use with Rails](use-with-rails.md).
 
+## The file `.rb2c`
+
+A script needs no settings. An app with a `config.ru` does, because each framework starts in its own way, and rb2c does not guess:
+
+```yaml
+command: bin/rails server
+volumes: [storage, log, tmp]
+```
+
+| | |
+|---|---|
+| `command` | what the file runs, in one line. It is a file of the app, or a command of a gem: `puma` for Sinatra, Roda or Hanami |
+| `volumes` | the folders that the app writes, as the volumes of Docker. They are next to the file, in `shop.data`, and a new version finds them. What you have in them now does not go in |
+
+**A folder that is not in `volumes` starts again with each version.** So say there the one of a SQLite database, and the one of the uploads.
+
+**It goes to git**, as the `Gemfile` does. So the CI has it after `git clone`, and a `Dockerfile` after `COPY . .`. It has no secrets and no
+variables: these come from the machine, or from [a file](#commands). `rb2c build`, `run`, `check` and `audit` read it. With no file, the options
+say the same. They also win over it, and `--volume` adds to its folders:
+
+```bash
+rb2c build --command puma --volume storage
+```
+
+Without the two, the build stops and says what to write. A tool can have a `.rb2c` too, with `command: exe/tool`.
+
 ## What is inside
 
 | | |
 |---|---|
 | Ruby | the `ruby` that is in the `PATH`, with its library |
-| Gems | those of the Gemfile, as they are installed, without the groups `development` and `test` |
+| Gems | those of the Gemfile, as they are installed. `BUNDLE_WITHOUT` leaves out groups, see below |
 | Libraries | each `.so` that Ruby and the gems need, with the libc. So it also runs on Alpine, and on an older Linux. On a Mac, the libraries of Homebrew, and not the ones of macOS |
 | System | the certificates for HTTPS, and the time zones when the app has the gem `tzinfo`, as Rails does |
 | App | the folder, without what `.rb2cignore` says |
 | C | the methods of the app that calculate, in any `.rb` file, and of the gems of `--gem`. It needs gcc only when there are some |
 
-`BUNDLE_WITHOUT` changes the groups.
+**All the groups of the `Gemfile` go in**, so the file runs in any environment. For a server, leave out what it does not need, as with
+`bundle install`:
+
+```bash
+BUNDLE_WITHOUT=development:test rb2c build
+```
+
+The file is smaller, and then it does not run in `development`. The setting of `bundle config` does the same.
 
 ## What goes in
 
@@ -128,10 +173,10 @@ and says it. An app is a folder with a `Gemfile` or a `config.ru`. After that, t
 !logo.psd
 ```
 
-After the first time, rb2c does not leave out a new secret for you. It prints `secrets inside: .env`, and goes on. The file is not encrypted: who has it can read all
+After the first time, rb2c does not leave out a new secret for you. It prints `secrets inside: .env`, and goes on. It says the same of a folder that only a developer needs, such as `log`. The file is not encrypted: who has it can read all
 that is inside. Give a secret to the app as an environment variable, such as `RAILS_MASTER_KEY`.
 
-These never go in: the files that rb2c made before, with any name, the `.data` folder of this one, the folders that the app writes (see below), and a second copy of the
+These never go in: the files that rb2c made before, with any name, their `.data` folders, the folders that the app writes (see below), and a second copy of the
 gems, when they are installed inside the app.
 
 ## Audit
@@ -144,18 +189,18 @@ rb2c audit --fix    # adds the lines to .rb2cignore, and changes nothing else
 ```text
   fix  .env: a secret, and who has the pack can read it
   fix  spec: the app does not need it to run (1.1 MB)
-  you  bin/rails: there is no such file, so say what to run with --command
+  you  bin/shop: the command is not in this app
   tip  .rb2cignore: nothing is like `dcos`
 ```
 
 | | |
 |---|---|
-| `fix` | `--fix` can do it: a secret, a folder that is only for a developer, an old pack |
-| `you` | only you can do it: a command that is not there, gems that are not installed |
+| `fix` | `--fix` can do it: a secret, a SQLite database that git leaves out, a folder that is only for a developer, an old pack |
+| `you` | only you can do it: a `.rb2c` that is not there, a wrong command, gems that are not installed |
 | `tip` | not an error: a line that does nothing, a file of more than 10 MB |
 
 It ends with 1 when there is a `fix` or a `you`, so a CI can use it. It knows a secret by its name, or by the text of a `.pem`. It cannot
-find one inside of your code. Give it the same `--command` and `--keep` as the build.
+find one inside of your code. It reads `.rb2c` too. When the build has `--command` or `--volume`, give it the same.
 
 ## The first run
 
@@ -168,8 +213,7 @@ next ones start as fast as the app does without rb2c.
 | A tool | `~/.cache/rb2c/NAME` |
 | `RB2C_DATA=/data` | there |
 
-`storage`, `log` and `tmp` of a web app are in that folder, so **keep it between two versions**, as a volume. `--keep public/uploads` adds
-another folder to them.
+The `volumes` are there too, so **do not delete it between two versions**. In Docker, give each one a volume of Docker.
 
 Each version of the app has its own folder in `versions/`, and rb2c does not delete the old ones, because one can still be running.
 
@@ -182,10 +226,22 @@ The folder cannot be on a disk that is mounted with `noexec`.
 ./shop rake -T              # or of a gem
 ```
 
-An app with a `config.ru` and no `bin/rails` needs `--command`, as in `--command puma`.
+**A file with variables**, such as `.env`, is for when you try the file on your own machine:
 
-`--env KEY=value` gives a variable for when the machine has none. A web app has `RAILS_ENV` and `RACK_ENV` as `production`, and `--env`
-changes that. The value can be read in the file, so it is not for a secret.
+```bash
+./shop --env .env                 # an app
+./shop --env .env rails console   # an app, with one of its commands
+RB2C_ENV=.env ./tool one two      # also for a tool, whose arguments are all its own
+rb2c run --env .env               # with no file
+```
+
+What the machine already has comes first, so in Kubernetes or in Docker nothing changes. The values are never inside the pack. It reads
+`KEY=value`, `export KEY=value`, `'as it is'`, `"with \n and ${NAME}"` and comments.
+
+`rb2c build --env KEY=value` gives a variable for when the machine has none, and **it is inside the pack**, so it is not for a secret.
+
+**A pack has no environment of its own**, as a program of Go. It does not set `RAILS_ENV` or `RACK_ENV`, so without them Rails and Rack run in
+`development`. The machine says it, or your `.env`: `RAILS_ENV=production ./shop`.
 
 A folder without `config.ru` is a tool. It has one command, and all the arguments go to it:
 

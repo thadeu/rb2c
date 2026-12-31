@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'etc'
 require 'open3'
 require 'zlib'
 
@@ -15,9 +16,13 @@ module RB2C
     UNREADY = '.rb2c-part'
     XZ = 2
 
-    def initialize(folder, press: nil)
+    # others: files that are not in the folder: their name in the archive, and where they are.
+    def initialize(folder, press: nil, others: {})
       @folder = folder
+      @others = others
       @press = press
+      # For gzip, more than 4 threads wait for the reader. For xz, two processors stay for the person
+      @threads = press ? (Etc.nprocessors - 2).clamp(4, 12) : 4
     end
 
     def self.pack?(path)
@@ -53,13 +58,13 @@ module RB2C
 
     private
 
-    # Each part is its own gzip, so 4 threads can work at the same time: zlib works without the lock of Ruby.
+    # Each part is its own gzip, so many threads can work at the same time: zlib works without the lock of Ruby.
     def parts(&)
       waiting = []
 
       raw do |text|
         waiting << Thread.new { small(text) }
-        yield waiting.shift.value if waiting.size >= 4
+        yield waiting.shift.value if waiting.size >= @threads
       end
 
       waiting.each { yield it.value }
@@ -84,7 +89,10 @@ module RB2C
         next unless path
 
         File.open(path, 'rb') do |file|
-          while (text = file.read(PART))
+          # `read` takes memory for all that it can get, also for a small file
+          room = file.size.clamp(1, PART)
+
+          while (text = file.read(room))
             buffer << text
             next if buffer.bytesize < PART
 
@@ -99,8 +107,8 @@ module RB2C
 
     # Sorted, so the same files give the same id.
     def items(&)
-      Dir.glob('**/*', File::FNM_DOTMATCH, base: @folder).sort.each do |name|
-        item(name, "#{@folder}/#{name}", &) unless name == '.' || name.end_with?('/.')
+      (Dir.glob('**/*', File::FNM_DOTMATCH, base: @folder) + @others.keys).sort.each do |name|
+        item(name, @others[name] || "#{@folder}/#{name}", &) unless name == '.' || name.end_with?('/.')
       end
     end
 

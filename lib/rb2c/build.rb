@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'English'
 require 'fileutils'
 require 'rb2c'
 require 'rb2c/options'
@@ -9,7 +8,7 @@ require 'rb2c/screen'
 require 'tmpdir'
 
 module RB2C
-  # `rb2c build`, `run` and `ext`: they make a file, and say what is in it.
+  # `rb2c build` and `ext`: they make a file, and say what is in it.
   class Build
     include Options
 
@@ -19,27 +18,13 @@ module RB2C
       @given = args - ['--docker']
       options = options(args) { it.parse!(args) }
       @docker = options.delete(:docker)
-      prepare(args.first || '.')
+      main = args.first || '.'
+      options = configure(options, main)
+      raise Error, Config::MISSING if options[:command].nil? && File.file?("#{main}/config.ru")
+
+      prepare(main, options[:volumes])
 
       names.empty? ? one(options, args) : together(names, options, args)
-    end
-
-    # What comes after the name of the script is for the script.
-    def start(*args)
-      args = [*flags, *args]
-      options = options(args) { it.order!(args) }
-      main = args.shift || '.'
-
-      Dir.mktmpdir do |folder|
-        file = "#{folder}/#{File.basename(File.expand_path(main), '.rb')}"
-        make(options.merge(output: file), main)
-
-        # The program gets the Ctrl-C, and says how it ends
-        trap('INT') { nil }
-        system({ 'RB2C_DATA' => "#{folder}/data" }, file, *args)
-      end
-
-      exit($CHILD_STATUS.exitstatus || 1)
     end
 
     def extension(main, folder)
@@ -168,9 +153,13 @@ module RB2C
 
       size = format('%.1f MB', File.size(output) / 1e6)
       line = Screen.done("#{output}: #{Target.here}, #{size}, #{in_c(builder)}, in #{seconds(builder)}")
-      return line if builder.is_a?(Builder) || builder.secrets.empty?
+      return line if builder.is_a?(Builder)
 
-      "#{line}\n  secrets inside: #{builder.secrets.join(', ')}. `rb2c audit --fix` leaves them out"
+      wrong = { 'secrets inside' => builder.secrets, 'inside, and not needed to run' => builder.extra }
+      lines = wrong.filter_map { |what, paths| "  #{what}: #{paths.join(', ')}" if paths.any? }
+      lines << '  `rb2c audit --fix` leaves them out' if lines.any?
+
+      [line, *lines].join("\n")
     end
 
     def steps(builder)

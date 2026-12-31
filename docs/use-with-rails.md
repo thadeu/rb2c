@@ -39,6 +39,14 @@ Measured on 2026-12-30, on arm64 with 2 CPUs:
 ## Before you start
 
 - **Ruby 4.0 or newer.** Some old versions of gems have no build for it, so update them first.
+- **A file `.rb2c`**, that goes to git. It says what the app runs, and the folders that it writes. More in
+  [The file `.rb2c`](apps.md#the-file-rb2c).
+
+  ```yaml
+  command: bin/rails server
+  volumes: [storage, log, tmp]
+  ```
+
 - **A database for production** in `config/database.yml`. A new Rails 8.1 app has that line as a comment, and stops without it. For SQLite:
 
   ```yaml
@@ -60,6 +68,7 @@ cd shop
 
 RAILS_ENV=production SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
 rb2c audit --fix          # secrets and tests stay out
+export BUNDLE_WITHOUT=development:test   # the server does not need these gems
 RB2COS=linux rb2c build   # makes the file `shop`, for Linux. On Linux, `rb2c build` is enough
 ```
 
@@ -72,7 +81,7 @@ RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /data/st
 COPY shop /usr/local/bin/shop
 
 USER rails
-ENV RB2C_DATA=/data
+ENV RAILS_ENV=production RB2C_DATA=/data
 VOLUME /data/storage
 EXPOSE 3000
 CMD ["shop"]
@@ -128,7 +137,7 @@ RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /data/st
 COPY --from=build /out/shop /usr/local/bin/shop
 
 USER rails
-ENV RB2C_DATA=/data
+ENV RAILS_ENV=production RB2C_DATA=/data
 VOLUME /data/storage
 EXPOSE 3000
 CMD ["shop"]
@@ -157,9 +166,10 @@ It is the same in the two examples:
 
 | Line | Why |
 |---|---|
+| `RAILS_ENV=production` | the file of rb2c has no environment of its own, as with any Ruby. Without this line, Rails runs in `development` |
 | `RB2C_DATA=/data` | where the file opens. This user has to be able to write there |
-| `VOLUME /data/storage` | what has to stay: SQLite, and the files of Active Storage |
-| `CMD ["shop"]` | runs `bin/rails server` as the first process, so Puma gets the signals of Docker, and ends well |
+| `VOLUME /data/storage` | what has to stay: SQLite, and the files of Active Storage. `storage` is in the `volumes` of `.rb2c` |
+| `CMD ["shop"]` | runs the `command` of `.rb2c` as the first process, so Puma gets the signals of Docker, and ends well |
 
 **Give a volume to `/data/storage`, and not to all of `/data`.** The rest of `/data` is the app itself. In a volume, each version would stay
 there for ever.
@@ -190,9 +200,14 @@ docker run -d --name shop --restart unless-stopped \
 curl -i localhost:3000/up
 ```
 
-- `RAILS_ENV=production` is already the value. The log goes to `docker logs shop`.
+- `RAILS_ENV=production` comes from the `Dockerfile`. The log goes to `docker logs shop`.
 - `WEB_CONCURRENCY`, `RAILS_MAX_THREADS`, `PORT` and the rest work as in any Rails app. YJIT is on, because Rails turns it on.
 - Rails expects HTTPS in front of it, from a proxy such as Caddy, nginx or a load balancer.
+
+### The key of the app
+
+Rails needs a secret key to sign its cookies. It looks for `SECRET_KEY_BASE`, and then in the credentials, that `RAILS_MASTER_KEY` opens. The file
+`config/master.key` stays out of the pack, so give one of the two. Without them, Rails stops with `Missing secret_key_base`.
 
 ### With Thruster, and the entrypoint of Rails
 
@@ -249,7 +264,7 @@ The volume `shop_storage` keeps the data. `docker stop` lets Puma finish the req
 
 When your app writes to another folder, such as `public/uploads`:
 
-1. add `--keep public/uploads` to `rb2c build`;
+1. add `public/uploads` to `volumes`, in `.rb2c`;
 2. add `/data/public /data/public/uploads` to the line of `install -d`, so that the folder belongs to the user;
 3. give a volume to `/data/public/uploads`.
 
@@ -300,8 +315,14 @@ docker compose up -d
 
 | You see | Do |
 |---|---|
+| `the app asks for its gems of development`, or it runs in `development` | Give `RAILS_ENV=production`. The file has no environment of its own |
 | `No database file specified` | Give a `database:` to production in `config/database.yml` |
-| `Missing secret_key_base`, or `ActiveSupport::MessageEncryptor::InvalidMessage` | `RAILS_MASTER_KEY` is not there, or is the key of another app |
+| `this app has a config.ru, so say what it runs`, only in Docker or in the CI | `.rb2c` is not there. Put it in git, and see that `.dockerignore` does not leave it out |
+| The data is not there after a new version | Its folder is not in the `volumes` of `.rb2c`. The old one is in `/data/versions/ID/app` |
+| `Missing secret_key_base` | Give `RAILS_MASTER_KEY` or `SECRET_KEY_BASE`. See [The key of the app](#the-key-of-the-app) |
+| `ActiveSupport::MessageEncryptor::InvalidMessage` | `RAILS_MASTER_KEY` is the key of another app |
+| `Could not find table`, or a page with an error 500 | [Prepare the database](#prepare-the-database): `./shop rails db:prepare` |
+| A page with no CSS | `bin/rails assets:precompile` before `rb2c build` |
 | `requires the libvips library` | Use [Example 2](#example-2-an-app-that-needs-more-libraries-such-as-libvips) |
 | `"/shop": not found`, in `docker build` | Run `rb2c build` before `docker build`, and look for `/shop` in `.dockerignore` |
 | `exec format error`, when the container starts | The file is for a Mac. Build it with `RB2COS=linux` |
@@ -310,4 +331,4 @@ docker compose up -d
 | `rb2c: there is no command` | It is not in `bin/`, and not in a gem of the `Gemfile` outside of `development` and `test` |
 | `ffmpeg` or `psql` is not found | rb2c does not bring programs. Install them in the last image |
 
-More about the file itself, `.rb2cignore`, `--keep` and `--gem`: [One file from a script or an app](apps.md).
+More about the file itself, `.rb2cignore`, `--volume` and `--gem`: [One file from a script or an app](apps.md).

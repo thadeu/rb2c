@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'optparse'
+require 'rb2c/config'
 require 'shellwords'
 
 module RB2C
@@ -14,8 +15,9 @@ module RB2C
 
     def flags = Shellwords.split(ENV.fetch('RB2CFLAGS', ''))
 
-    def options(args)
-      options = { libraries: [], gems: [], keep: [], env: {} }
+    # own: how many of the arguments are for rb2c. The others are for the program of `rb2c run`.
+    def options(args, own = args.size)
+      options = { libraries: [], gems: [], volumes: [], env: {} }
 
       parser = OptionParser.new do |one|
         one.require_exact = true
@@ -25,7 +27,7 @@ module RB2C
         many(one, options)
       end
 
-      no_go(args)
+      no_go(args, own)
       yield parser
 
       options
@@ -52,10 +54,13 @@ module RB2C
       names.uniq
     end
 
+    # With what the app says in its `.rb2c`. A script has none.
+    def configure(options, main) = File.directory?(main) ? Config.new(main).fill(options) : options
+
     # The first time in an app, `audit --fix` runs by itself. An app has a Gemfile or a config.ru.
-    def prepare(path)
+    def prepare(path, volumes = [])
       folder = File.directory?(path) ? path : File.dirname(path)
-      added = Audit.new(folder).first_fix
+      added = Audit.new(folder, volumes:).first_fix
       return if added.empty?
 
       more = " and #{added.size - 3} more" if added.size > 3
@@ -63,9 +68,10 @@ module RB2C
     end
 
     # `-s -w` takes away what rb2c never puts there, so the line of a Makefile can stay as it is.
-    def no_go(args)
-      args.reject! { it.match?(/\A--?ldflags=(\s*-[sw])+\s*\z/) }
-      wrong = args.find { it.match?(/\A--?(#{GO.join('|')})(=|\z)/) }
+    def no_go(args, size)
+      own = args.shift(size).grep_v(/\A--?ldflags=(\s*-[sw])+\s*\z/)
+      args.unshift(*own)
+      wrong = own.find { it.match?(/\A--?(#{GO.join('|')})(=|\z)/) }
 
       raise Error, "#{wrong[/[^=]+/]} is of Go, and rb2c has nothing like it. See `rb2c help build`" if wrong
     end
@@ -74,12 +80,13 @@ module RB2C
     def many(parser, options)
       parser.on('--gem NAME') { options[:gems] << it }
       parser.on('--lib NAME') { options[:libraries] << it }
-      parser.on('--keep FOLDER') { options[:keep] << it }
+      parser.on('--volume FOLDER') { options[:volumes] << it }
       parser.on('--env KEY=VALUE') { options[:env].store(*variable(it)) }
     end
 
     def variable(text)
       key, value = text.split('=', 2)
+      raise Error, "--env #{key} is for the file that you make: ./NAME --env #{key}" if File.file?(text)
       raise Error, "--env #{key}: write it as KEY=value, in one line" unless text.match?(/\A[A-Za-z_]\w*=.{0,2000}\z/)
 
       [key, value]

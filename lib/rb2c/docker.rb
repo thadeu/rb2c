@@ -67,8 +67,8 @@ module RB2C
     end
 
     def variables
-      list = { 'RB2C_APP' => @app, 'RB2C_HOME' => Dir.home, 'BUNDLE_FROZEN' => 'true',
-               'BUNDLE_WITHOUT' => ENV.fetch('BUNDLE_WITHOUT', 'development:test'), }
+      list = { 'RB2C_APP' => @app, 'RB2C_HOME' => Dir.home, 'BUNDLE_FROZEN' => 'true' }
+      list['BUNDLE_WITHOUT'] = ENV['BUNDLE_WITHOUT'] if ENV['BUNDLE_WITHOUT']
 
       # On Linux, a file that Docker writes is of root
       list['RB2C_OWNER'] = "#{Process.uid}:#{Process.gid}" unless mac?

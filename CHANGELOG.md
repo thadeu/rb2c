@@ -13,13 +13,23 @@ The first version, an experiment.
   one for another Linux, with Docker.
 - The options and the variables of Go: `-o`, `-C`, `-v`, `-x`, `rb2c run`, `rb2c env`, `rb2c tool dist list`, `RB2CFLAGS` and `RB2CMAXPROCS`.
 - `rb2c build` prints one line, and a ball turns while it works. `-v` prints each step.
+- `./shop --env .env` and `rb2c run --env .env` take the variables of a file. `RB2C_ENV=.env` does it for every pack.
+- An app with a `config.ru` says what it runs, and the folders that it writes, in a file `.rb2c`. rb2c knows nothing of Rails any more, so Sinatra
+  and Hanami work in the same way. `--command` and `--volume` do it without the file.
+- `rb2c audit` finds a SQLite database that git leaves out, and `log` and `tmp`.
+- A pack has no environment of its own: it does not set `RAILS_ENV` or `RACK_ENV`, and has the gems of all the groups. `BUNDLE_WITHOUT` leaves
+  some out.
+- While it works, a command shows for how long. The first start of a file does too, while it opens.
+- `rb2c run` runs a script or an app with its methods in C, with the Ruby of the machine, and makes no file.
+- An app with 51,000 files in its gems: the build takes 5 s, and not 21 s, because rb2c reads the Ruby of the gems where it is. The first start
+  of the file takes 3 to 4 s, and not 5 s, because 4 threads write its files.
 - `rb2c build --trim` makes a smaller file, with xz. `--docker` needs no Ruby on the machine, and makes a file for Linux.
 - `rb2c build --platform all`, or a list as `linux/amd64,linux/arm64`, makes a file for each system at the same time, with the system in its
   name.
 - `rb2c test` runs the tests of an app with its methods in C.
 - The first `build`, `check` or `audit` of an app writes `.rb2cignore`.
 - `rb2c help build`, and a shorter `rb2c help`.
-- A file that rb2c made before never goes into a new one.
+- A file that rb2c made before, and its `.data` folder, never go into a new one.
 - `install.sh`, for Linux and for a Mac, and a formula of Homebrew.
 - `rb2c build --static` makes a smaller binary, with a static CRuby inside and no JIT.
 - `rb2c build folder` makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries of the system and the app.
@@ -31,7 +41,7 @@ The first version, an experiment.
 - `rb2c build` and `rb2c audit`, with nothing after them, take the folder where they run. The file gets the name of the folder.
   Without a `config.ru`, it runs `main.rb`, `app.rb`, or the only script.
 - `rb2c audit` finds secrets, folders that are only for a developer, old packs and a wrong command. `--fix` writes `.rb2cignore`.
-- `--keep public/uploads` for more folders that the app writes, and `--env KEY=value`.
+- `--volume public/uploads` for more folders that the app writes, and `--env KEY=value`.
 - The methods in any `.rb` file of the app can be C, and not only those of `app`, `lib`, `bin` and `exe`. A template that is not Ruby does
   not stop the build.
 - A pack does not take the last pack and its data with it, which made each build larger.

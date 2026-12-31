@@ -3,8 +3,9 @@
 require 'fileutils'
 
 module RB2C
-  # The folders that the app writes. They are not in the pack: each one is a link to DATA, so a new version finds them.
-  class Keep
+  # The folders that the app writes, as the volumes of Docker. They are not in the pack: each one is a link to DATA, so
+  # a new version finds them.
+  class Volumes
     attr_reader :paths
 
     def initialize(app, paths)
@@ -13,7 +14,7 @@ module RB2C
       @paths.each do |path|
         why = wrong(path, "#{app}/#{path}")
 
-        raise Error, "--keep #{path}: #{why}" if why
+        raise Error, "the volume #{path}: #{why}" if why
       end
     end
 
@@ -40,6 +41,7 @@ module RB2C
       parts = path.split('/')
 
       if parts.empty? || parts.intersect?(['', '.', '..']) then 'pass a folder of the app, as in public/uploads'
+      elsif path.include?(':') then 'pass only the folder of the app. It is next to the file that you make'
       elsif parts.first == 'versions' then 'rb2c has its own files there'
       elsif File.file?(full) then 'this is a file, and only a folder can stay'
       end

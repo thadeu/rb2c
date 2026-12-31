@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'rb2c/config'
 require 'rb2c/contents'
 require 'rb2c/outside'
 require 'rb2c/secrets'
@@ -19,20 +20,19 @@ module RB2C
 
     # What only a developer needs, at the top of the app.
     WEIGHT = ['.git', '.github', '.bundle', '.ruby-lsp', '.vscode', '.idea', 'node_modules', 'test', 'spec', 'coverage',
-              'vendor/bundle',].freeze
+              'vendor/bundle', 'log', 'tmp',].freeze
     LARGE = 10_000_000
 
-    def initialize(app, command: nil, keep: [])
+    def initialize(app, command: nil, volumes: [])
       @app = File.expand_path(app)
       raise Error, "there is no folder #{app}" unless File.directory?(@app)
 
       @web = File.file?("#{@app}/config.ru")
-      @command = command
-      @keep = [*(@web ? Packer::WEB[:keep] : []), *keep]
+      @command, @volumes = Config.new(@app).fill(command:, volumes:).values_at(:command, :volumes)
     end
 
     def findings
-      @contents = Contents.new(@app, keep: @keep)
+      @contents = Contents.new(@app, volumes: @volumes)
 
       [*files, *lines, *start, *ruby]
     end
@@ -56,7 +56,7 @@ module RB2C
       return [] if File.exist?("#{@app}/#{Contents::FILE}")
       return [] unless ['Gemfile', 'config.ru'].any? { File.file?("#{@app}/#{it}") }
 
-      @contents = Contents.new(@app, keep: @keep)
+      @contents = Contents.new(@app, volumes: @volumes)
       fix(files)
     rescue Errno::EACCES, Errno::EROFS
       []
@@ -90,17 +90,8 @@ module RB2C
     end
 
     def folder(path)
-      return Finding.fix(path, 'the app does not need it to run', "/#{path}/") if WEIGHT.include?(path)
-
-      return if own?(path.delete_suffix('.data')) || !path.end_with?('.data') || !data?("#{@app}/#{path}")
-
-      Finding.fix(path, 'the data of a pack', "/#{path}/")
+      Finding.fix(path, 'the app does not need it to run', "/#{path}/") if WEIGHT.include?(path)
     end
-
-    # What `rb2c build` makes here has the name of the folder, and never goes into itself.
-    def own?(path) = path == File.basename(@app)
-
-    def data?(folder) = Dir["#{folder}/versions/*/keep"].any?
 
     def megabytes(size) = format('%.1f MB', size / 1e6)
 
@@ -117,18 +108,18 @@ module RB2C
     end
 
     def start
-      name = (@command || Packer::RAILS).first
-      return [] if !(@command || @web) || there?(name)
-      return [Finding.stop(name, 'the command is not in this app')] if @command
+      if @command.nil?
+        return @web ? [Finding.stop(Config::FILE, 'say there what this app runs, as in `command: puma`')] : []
+      end
 
-      [Finding.stop(name, 'there is no such file, so say what to run with --command')]
+      there?(@command.first) ? [] : [Finding.stop(@command.first, 'the command is not in this app')]
     end
 
     # Without the gems, the command can be of one of them.
     def there?(name)
       return true if ["#{@app}/#{name}", "#{@app}/bin/#{name}"].any? { File.file?(it) }
 
-      !@command.nil? && @web && (survey.nil? || survey[:gems].any? { it[:commands].include?(name) })
+      @web && (survey.nil? || survey[:gems].any? { it[:commands].include?(name) })
     end
 
     def ruby

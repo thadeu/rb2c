@@ -20,26 +20,26 @@ RSpec.describe RB2C::Audit do
   def audit(**) = described_class.new(@app, **)
   def found(**) = audit(**).findings.to_h { [it.path, it.line || (it.tip ? :tip : :stop)] }
 
-  it 'finds secrets, what is not for running, and the data of a pack' do
+  it 'finds secrets, and what is not for running' do
     write('.env' => 'A=1', '.env.example' => 'A=', 'config/master.key' => 'x', 'spec/fixtures/.env' => 'A=1',
           'keys/private.pem' => '-----BEGIN PRIVATE KEY-----', 'keys/public.pem' => '-----BEGIN PUBLIC KEY-----',
-          'lib/spec/app.rb' => '', 'shop.data/versions/1/keep' => '')
+          'lib/spec/app.rb' => '')
 
     expect(found).to eq(
       '.env' => '/.env', 'config/master.key' => '/config/master.key', 'keys/private.pem' => '/keys/private.pem',
-      'spec' => '/spec/', 'shop.data' => '/shop.data/'
+      'spec' => '/spec/'
     )
   end
 
-  it 'does not count a pack, which never goes into another one' do
+  it 'does not count a pack and its data, which never go into another one' do
     name = File.basename(@app)
     write(name => "text#{RB2C::Archive::MAGIC}", 'other' => "\xCF\xFA\xED\xFE__RB2C\0 and more",
-          "#{name}.data/versions/1/keep" => '')
+          "#{name}.data/versions/1/keep" => '', 'other.data/versions/1/keep' => '', 'my.data/a' => '')
     File.chmod(0o755, "#{@app}/#{name}", "#{@app}/other")
     contents = RB2C::Contents.new(@app).each.map { |path, _| path }
 
     expect(found).to eq({})
-    expect(contents).not_to include(name, 'other')
+    expect(contents).to contain_exactly('my.data', 'my.data/a')
   end
 
   it 'does not see a file that another build is writing' do
@@ -78,10 +78,22 @@ RSpec.describe RB2C::Audit do
 
   it 'finds a command that is not there' do
     write('config.ru' => '')
-    expect(found).to eq('bin/rails' => :stop)
+    expect(found).to eq('.rb2c' => :stop)
 
     write('exe/tool' => '')
     expect([found(command: ['exe/tool']), found(command: ['exe/other'])]).to eq([{}, { 'exe/other' => :stop }])
+
+    write('.rb2c' => 'command: exe/tool')
+    expect([found, found(command: ['exe/other'])]).to eq([{}, { 'exe/other' => :stop }])
+  end
+
+  it 'finds the database of a developer, and not one of the app, or one that stays' do
+    write('.gitignore' => "/storage/*\n!/storage/.keep\n*.db\n", 'storage/development.sqlite3-wal' => 'x',
+          'data/cities.sqlite3' => 'x', 'test.db' => 'x', 'storage/.keep' => '')
+    expect(found.values).to eq(['/storage/development.sqlite3-wal', '/test.db'])
+
+    write('.rb2c' => 'volumes: [./storage/]')
+    expect(found).to eq('test.db' => '/test.db')
   end
 
   it 'says why the gems are not ready' do

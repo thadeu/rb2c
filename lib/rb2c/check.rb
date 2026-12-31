@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rb2c/audit'
+require 'rb2c/config'
 require 'rb2c/contents'
 require 'rb2c/packer'
 require 'rb2c/table'
@@ -16,7 +17,7 @@ module RB2C
 
     # What audit asks to leave out is not of the app. A template of a generator ends in .rb too, and is not Ruby.
     def self.ruby_of(folder)
-      Contents.new(folder, keep: Packer::WEB[:keep]).each.filter_map do |path, stat|
+      Contents.new(folder, volumes: Config.new(folder).volumes).each.filter_map do |path, stat|
         next unless stat.file? && path.end_with?('.rb') && Audit::WEIGHT.none? { path.start_with?("#{it}/") }
 
         full = folder == '.' ? path : "#{folder.chomp('/')}/#{path}"
