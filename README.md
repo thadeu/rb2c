@@ -300,6 +300,9 @@ The most useful options of `build`:
 
 ## How it works
 
+![rb2c build: the methods that calculate become C, the rest stays Ruby, and both go into one file with Ruby, the gems and the libraries. The file
+opens itself the first time and starts its own Ruby. The C answers a call, or Ruby does when the C is not sure](docs/assets/flow.png)
+
 1. **It reads** the code with Prism, and finds the methods that only work with numbers, bytes and lists of numbers.
 2. **It finds the types.** Nobody writes them, so it compiles each method for Integer and for Float, and the rest comes from there.
 3. **It checks each call.** When Ruby calls the method, the arguments pick the right C.

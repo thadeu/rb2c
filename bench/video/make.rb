@@ -2,6 +2,7 @@
 
 # Makes docs/assets/rb2c.mp4 and docs/assets/rb2c.gif: ruby bench/video/make.rb
 # With `logo`, it makes the icon and the logo, icon.svg, icon.png, logo.svg and logo.png: ruby bench/video/make.rb logo
+# With `flow`, it makes how a build works, flow.png: ruby bench/video/make.rb flow
 # With a time in seconds, it only draws that picture: ruby bench/video/make.rb 12.5 picture.png
 #
 # It needs rsvg-convert and ffmpeg. The numbers are in numbers.rb.
@@ -14,6 +15,7 @@ require_relative 'numbers'
 require_relative 'story'
 require_relative 'race'
 require_relative 'box'
+require_relative 'flow'
 require_relative 'ending'
 
 # All the scenes, one after the other.
@@ -56,6 +58,14 @@ class Video
 
     { 'icon' => 1120, 'logo' => 1680 }.each do |name, wide|
       system('rsvg-convert', '-w', wide.to_s, "#{ASSETS}/#{name}.svg", '-o', "#{ASSETS}/#{name}.png", exception: true)
+    end
+  end
+
+  # How a build works, for the README.
+  def flow
+    Dir.mktmpdir do |folder|
+      File.write("#{folder}/flow.svg", Flow.new.picture)
+      system('rsvg-convert', '-w', '2400', "#{folder}/flow.svg", '-o', "#{ASSETS}/flow.png", exception: true)
     end
   end
 
@@ -105,6 +115,8 @@ video = Video.new
 
 if ARGV == ['logo']
   video.logo
+elsif ARGV == ['flow']
+  video.flow
 elsif ARGV.any?
   File.write("#{ARGV[1]}.svg", video.frame(Float(ARGV[0])))
   system('rsvg-convert', "#{ARGV[1]}.svg", '-o', ARGV[1], exception: true)
