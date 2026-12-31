@@ -17,8 +17,9 @@ RB2COS=linux RB2CARCH=amd64 rb2c build -o bin/shop
 | Linux | that Linux | the Ruby and the gems of the machine. No Docker |
 | A Mac or Linux | `linux/arm64`, `linux/amd64` | Docker |
 | Any of the two, with no Ruby | `linux/arm64`, `linux/amd64` | Docker, with `rb2c build --docker` |
-| Linux | `darwin/...` | nothing can: make it on a Mac |
-| A Mac with Apple Silicon | `darwin/amd64` | nothing can: make it on a Mac with Intel |
+| Linux | `darwin/arm64` | nothing can: make it on a Mac with Apple Silicon |
+
+There is no target for a Mac with Intel. There, Docker runs the file of Linux.
 
 **This is the difference with Go.** Go writes the code of every machine by itself. rb2c takes the Ruby and the gems in C that are installed, and
 those are programs of one system. There is no target for Windows.
@@ -34,7 +35,6 @@ rb2c build -o dist/shop --platform linux/amd64,linux/arm64
 dist/shop-darwin-arm64: darwin/arm64, 9.9 MB, 0 methods in C, in 1.3 s
 dist/shop-linux-amd64: linux/amd64, 14.2 MB, 0 methods in C, in 3.1 s
 dist/shop-linux-arm64: linux/arm64, 14.0 MB, 0 methods in C, in 0.7 s
-not made: darwin/amd64 needs a Mac with Intel
 ```
 
 - **The system is always in the name**, also for a list with only one.

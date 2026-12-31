@@ -1,5 +1,9 @@
 name: CI
 
+# The only workflow with tests, for each push to main and each pull request. The way to a release:
+#
+#   CI (green) -> Tag, for a commit "tag(minor): ..." -> Release
+
 on:
   pull_request:
   push:
@@ -83,3 +87,6 @@ jobs:
 
       - name: Run RuboCop
         run: bundle exec rubocop
+
+      - name: Run ShellCheck
+        run: shellcheck install.sh scripts/*.sh packaging/*.sh

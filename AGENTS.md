@@ -94,4 +94,5 @@ A change that people can see is not done without `docs/limits.md`, when it chang
 
 - Subjects as `feat:`, `fix:`, `docs:`, `refactor:`, `perf:`, `test:` or `ci:`. Add a `!` when it breaks what works today.
 - One pull request for each idea.
-- Do not change `lib/rb2c/version.rb` in a pull request: only the maintainer releases.
+- Only the maintainer releases. A commit of `main` with the subject `tag(minor): ...` makes a version, also when it comes from a merge. Do not use
+  it, or change `lib/rb2c/version.rb`, in a pull request.

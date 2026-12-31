@@ -6,6 +6,10 @@ class Rb2c < Formula
   license "MIT"
 <% { 'macos' => 'darwin', 'linux' => 'linux' }.each do |name, os| %>
   on_<%= name %> do
+<% if name == 'macos' -%>
+    depends_on arch: :arm64
+
+<% end -%>
 <% { 'arm' => 'arm64', 'intel' => 'amd64' }.each do |chip, arch| next unless sums["#{os}-#{arch}"] -%>
     on_<%= chip %> do
       url "<%= url("#{os}-#{arch}") %>"

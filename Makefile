@@ -9,7 +9,7 @@ DOCKER = docker run --rm --cpus=$(CPUS) -v "$(CURDIR)":/app -w /app $(IMAGE)
 
 .DEFAULT_GOAL := help
 ARCH ?= $(patsubst x86_64,amd64,$(patsubst aarch64,arm64,$(shell uname -m)))
-.PHONY: help runtime bin bin-linux dist release build ext c methods test oldest lint check fuzz bench calc shell clean
+.PHONY: help runtime bin bin-linux dist tag build ext c methods test oldest lint check fuzz bench calc shell clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{ printf "  make %-10s %s\n", $$1, $$2 }'
@@ -37,11 +37,14 @@ dist: ## Make the files of a release in tmp/dist: the two of Linux, and the one 
 	[ "$$(uname)" != Darwin ] || $(MAKE) bin BIN=tmp/dist/darwin-$(ARCH)
 	ruby packaging/release.rb
 
-release: ## Make the release of GitHub from this machine, which has to be a Mac: it has all the targets
-	@[ "$$(uname)" = Darwin ] || { echo "make release needs a Mac, for the file of a Mac" >&2; exit 1; }
-	@[ -z "$$(git status --porcelain)" ] || { echo "there are files without a commit" >&2; exit 1; }
-	$(MAKE) dist
-	gh release create "v$$(ruby -Ilib -rrb2c/version -e 'print RB2C::VERSION')" tmp/dist/*.tar.gz tmp/dist/checksums.txt tmp/dist/rb2c.rb --generate-notes
+# make tag minor DRY=1 only says the next version, and YES=1 pushes with no question
+ifeq ($(firstword $(MAKECMDGOALS)),tag)
+BUMP := $(word 2,$(MAKECMDGOALS))
+$(if $(BUMP),$(eval $(BUMP): ; @:))
+endif
+
+tag: ## Make a version, and start its release: make tag patch, minor, major or 0.9.0
+	@scripts/tag.sh "$(BUMP)" $(if $(DRY),--dry-run) $(if $(YES),--yes)
 
 ext: runtime ## Make an extension: make ext APP=app.rb OUT=tmp/app
 	$(DOCKER) exe/rb2c ext $(APP) $(OUT)

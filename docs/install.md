@@ -10,7 +10,7 @@ Ruby 4.0 or newer, and:
 | | |
 |---|---|
 | Linux | gcc, when some methods go to C |
-| A Mac | the tools of Apple: `xcode-select --install` |
+| A Mac with Apple Silicon | the tools of Apple: `xcode-select --install` |
 | Both | Docker, only to build [for another machine](targets.md) |
 
 `rb2c check` needs none of these, and `rb2c audit` uses Ruby only to look at the gems.
@@ -40,7 +40,9 @@ docker volume ls -q | grep ^rb2c- | xargs docker volume rm    # when you built f
 
 ## Make a release
 
-1. Change `lib/rb2c/version.rb` and `CHANGELOG.md`.
-2. Try it here: `make dist` on a Mac, and then `RB2C_VERSION=X RB2C_URL=file://$PWD/tmp/dist sh install.sh`.
-3. `make release`, on a Mac. It makes the three files, and the GitHub release with the tag `vX`.
-4. Copy `rb2c.rb` of the release to `Formula/` of the repository `homebrew-tap`.
+1. Try it here: `make dist` on a Mac, and then `RB2C_VERSION=X RB2C_URL=file://$PWD/tmp/dist sh install.sh`.
+2. Push a commit to `main` with the subject `tag(minor): what is new`. `patch`, `major` and `0.9.0` work too. When the CI is green, it writes the
+   version and `CHANGELOG.md`, makes the tag, and then the release, with the files of Linux and of the Mac.
+3. Copy `rb2c.rb` of the release to `Formula/` of the repository `homebrew-tap`.
+
+In place of the commit, `make tag minor` does the same from your machine, and asks before it pushes. `make tag minor DRY=1` only says the version.

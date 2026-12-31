@@ -1,5 +1,5 @@
 #!/bin/sh
-# rb2c installer, for Linux and for a Mac.
+# rb2c installer, for Linux and for a Mac with Apple Silicon.
 #
 #   curl -fsSL https://raw.githubusercontent.com/thadeu/rb2c/main/install.sh | sh
 #
@@ -51,7 +51,14 @@ detect_platform() {
 
   case "$(uname -s)" in
     Linux)  PLATFORM="linux-$ARCH" ;;
-    Darwin) PLATFORM="darwin-$ARCH" ;;
+    Darwin)
+      # A terminal in Rosetta says x86_64 on a Mac with Apple Silicon
+      [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" != 1 ] || ARCH=arm64
+
+      PLATFORM="darwin-$ARCH"
+
+      [ "$ARCH" = arm64 ] || fail "rb2c is only for a Mac with Apple Silicon, and this one is Intel"
+      ;;
     *) fail "unsupported system: $(uname -s) (rb2c is for Linux and for a Mac)" ;;
   esac
 }

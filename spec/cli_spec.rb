@@ -148,11 +148,12 @@ RSpec.describe 'rb2c' do
     end
 
     it 'says what it cannot build, before it does anything' do
-      other = RB2C::Machine::Target.here.arch == 'arm64' ? 'amd64' : 'arm64'
+      mac = { 'RB2COS' => 'darwin', 'RB2CARCH' => 'arm64' }
       wrong = { { 'RB2COS' => 'windows' } => /no target windows/,
-                { 'RB2COS' => 'darwin', 'RB2CARCH' => other } => /needs a Mac with/, }
+                mac.merge('RB2CARCH' => 'amd64') => %r{no target darwin/amd64}, }
 
       wrong.each { |env, why| expect(go('build', env:).first).to match(why) }
+      expect(go('build', '--docker', env: mac).first).to include('darwin/arm64 needs a Mac with Apple Silicon')
       expect(go('build', '-race').first).to start_with('rb2c: -race is of Go')
       expect(go('build', '-ldflags=-X main.version=1').first).to start_with('rb2c: -ldflags is of Go')
     end
@@ -231,8 +232,8 @@ RSpec.describe 'rb2c' do
       output, status = platform('--platform', 'all', '--docker', path: docker)
 
       expect(status).to be_success
-      expect(output.scan(/^not made: (\S+)/).flatten).to eq(['darwin/amd64', 'darwin/arm64'])
-      expect(output).to include('darwin/amd64 needs a Mac with Intel')
+      expect(output.scan(/^not made: (\S+)/).flatten).to eq(['darwin/arm64'])
+      expect(output).to include('darwin/arm64 needs a Mac with Apple Silicon')
     end
 
     it 'finishes the others when one fails, and ends with an error' do

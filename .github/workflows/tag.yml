@@ -1,0 +1,82 @@
+name: Tag
+
+# Makes a version when the CI is green on main, and a commit since the last tag has a subject like one of these. The
+# newest one wins:
+#
+#   tag(patch): fix a wrong answer
+#   tag(minor): lists of lists in C
+#   tag(major): a change that breaks what works
+#   tag(0.9.0): an exact version
+#
+# scripts/tag.sh does the work, as with `make tag`. A push with the token of a workflow starts no other workflow, so this
+# one calls release.yml.
+
+on:
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: write
+
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Read the version from the commit subjects
+        id: bump
+        env:
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$TESTED" ]; then
+            echo "main has a newer commit, and its own CI decides"
+
+            exit 0
+          fi
+
+          last=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)
+          bump=$(git log --format=%s "${last:+$last..}HEAD" | sed -nE 's/^tag\((patch|minor|major|v?[0-9]+\.[0-9]+\.[0-9]+)\): .+/\1/p' | head -n 1)
+
+          echo "value=$bump" >> "$GITHUB_OUTPUT"
+
+      - name: Make the tag
+        id: tag
+        if: steps.bump.outputs.value != ''
+        env:
+          BUMP: ${{ steps.bump.outputs.value }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          scripts/tag.sh "$BUMP" --yes
+
+          echo "tag=$(git describe --tags --exact-match HEAD)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    permissions:
+      actions: read
+      contents: write

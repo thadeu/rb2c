@@ -1,0 +1,175 @@
+name: Release
+
+# The release of a tag: a file for each machine, and the text of CHANGELOG.md. When one of them fails, there is no
+# release, so nobody installs a version that is not complete.
+#
+# There are no tests here: the CI has to be green first.
+
+on:
+  # Called by tag.yml, after the CI
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+  # From `make tag`
+  push:
+    tags: [ 'v*' ]
+
+  # By hand, for a tag that is there
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag, as v0.1.0
+        type: string
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # `make tag` pushes main and the tag together, so the CI can still be at work
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Wait for the CI
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for _ in $(seq 160); do
+            state=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+
+            echo "CI: $state"
+
+            case "$state" in
+              'completed success') exit 0 ;;
+              completed*) break ;;
+            esac
+
+            sleep 15
+          done
+
+          echo "::error::The CI is not green on $GITHUB_SHA. Run it again, and then this job"
+
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check that the tag is the version
+        run: grep -qF "VERSION = '${TAG#v}'" lib/rb2c/version.rb
+
+  build:
+    name: ${{ matrix.platform }}
+    needs: ready
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    # The file of a Mac runs on the macOS where it was made, or on a newer one. So this is not the newest one
+    strategy:
+      matrix:
+        include:
+          - { platform: linux-amd64, os: ubuntu-latest }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+          - { platform: darwin-arm64, os: macos-15 }
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Make rb2c one file, with the Ruby of an image
+        if: runner.os == 'Linux'
+        run: make bin-linux ARCH="${PLATFORM#linux-}"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+
+      - name: Run it where there is no Ruby
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD/tmp/bin":/rb2c debian:13-slim /rb2c/rb2c version | grep -F "${TAG#v}"
+
+      - uses: ruby/setup-ruby@v1
+        if: runner.os == 'macOS'
+        with:
+          ruby-version: .ruby-version
+
+      - name: Make rb2c one file, with the Ruby of this Mac
+        if: runner.os == 'macOS'
+        run: |
+          gem install --silent --no-document ract
+
+          make bin
+
+      # With no Ruby in the PATH, and none of the libraries of Homebrew by their name
+      - name: Run it without the Ruby of this Mac
+        if: runner.os == 'macOS'
+        run: |
+          env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin tmp/bin/rb2c version | grep -F "${TAG#v}"
+          env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin tmp/bin/rb2c check bench/work.rb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: tmp/bin/rb2c
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: tmp/dist
+
+      # An artifact does not keep who can run a file
+      - name: Pack the files
+        run: |
+          chmod +x tmp/dist/*/rb2c
+
+          ruby packaging/release.rb
+
+      - name: Take the notes from CHANGELOG.md
+        run: awk -v version="${TAG#v}" '/^## / { on = ($2 == version); next } on' CHANGELOG.md > notes.md
+
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG has a release already"
+
+            exit 0
+          fi
+
+          gh release create "$TAG" tmp/dist/*.tar.gz tmp/dist/checksums.txt tmp/dist/rb2c.rb --title "$TAG" --notes-file notes.md --verify-tag

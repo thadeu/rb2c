@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Makes the files of a release, from the ones that are there of tmp/dist/{linux,darwin}-{arm64,amd64}/rb2c:
+# Makes the files of a release, from the ones that are there of tmp/dist/{darwin-arm64,linux-arm64,linux-amd64}/rb2c:
 #
 #   tmp/dist/rb2c-vX-linux-arm64.tar.gz and the others, checksums.txt, and rb2c.rb for the tap of Homebrew
 #
@@ -14,7 +14,7 @@ require_relative '../lib/rb2c/version'
 DIST = File.expand_path('../tmp/dist', __dir__)
 TAG = "v#{RB2C::VERSION}".freeze
 SITE = ENV.fetch('RB2C_URL', "https://github.com/thadeu/rb2c/releases/download/#{TAG}")
-ALL = ['darwin-arm64', 'darwin-amd64', 'linux-arm64', 'linux-amd64'].freeze
+ALL = ['darwin-arm64', 'linux-arm64', 'linux-amd64'].freeze
 
 def file(platform) = "rb2c-#{TAG}-#{platform}.tar.gz"
 

@@ -68,7 +68,7 @@ brew install thadeu/tap/rb2c
 | You have | You need |
 |---|---|
 | Linux | Ruby 4.0 or newer, and gcc when some methods go to C |
-| A Mac | Ruby 4.0 or newer, and `xcode-select --install`. Docker only to build for Linux |
+| A Mac with Apple Silicon | Ruby 4.0 or newer, and `xcode-select --install`. Docker only to build for Linux |
 
 More in [Install](docs/install.md).
 
