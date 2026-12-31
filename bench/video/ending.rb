@@ -68,7 +68,7 @@ module Ending
         text('$', [EDGE, 350], size: 52, font: MONO, color: SOFT),
         text(typed, [EDGE + 60, 350], size: 52, font: MONO, bold: true),
         show(grow(time, 1.9), text('The loops that calculate become C. The rest stays Ruby.', [EDGE, 450], size: 28)),
-        show(grow(time, 2.4), note('And the app is one file for Linux.', [EDGE, 490])),
+        show(grow(time, 2.4), note('And the app is one file, for Linux or for a Mac.', [EDGE, 490])),
       ].join
     end
   end
@@ -79,7 +79,7 @@ module Ending
 
     LENGTH = 4.5
     LINK = 'github.com/thadeu/rb2c'
-    GEM = { left: 340, top: 235, wide: 166 }.freeze
+    BOX = { at: [346, 224], tall: 172 }.freeze
     SMALL = 'Measured in Docker, Apple M5 Pro, arm64. It helps code that calculates, not a wait for a database.'
 
     def draw(time)
@@ -91,16 +91,16 @@ module Ending
       ].join
     end
 
-    # The ruby, as tall as the letters, and the name.
+    # The icon, a bit taller than the letters, and the name.
     def logo
-      %(#{Gem2D.draw([GEM[:left], GEM[:top]], GEM[:wide])}<text x="745" y="380" font-family="#{MONO}" ) +
+      %(#{Box.draw(BOX[:at], BOX[:tall])}<text x="745" y="380" font-family="#{MONO}" ) +
         %(font-size="190" font-weight="700" text-anchor="middle" letter-spacing="-8"><tspan fill="#{RED}">rb</tspan>) +
         %(<tspan fill="#{BLUE}">2c</tspan></text>)
     end
 
     # Only the logo, for docs/assets/logo.svg
     def picture
-      %(<svg xmlns="http://www.w3.org/2000/svg" width="634" height="168" viewBox="328 226 634 168">#{logo}</svg>)
+      %(<svg xmlns="http://www.w3.org/2000/svg" width="634" height="180" viewBox="334 220 634 180">#{logo}</svg>)
     end
 
     private

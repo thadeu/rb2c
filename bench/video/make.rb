@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Makes docs/assets/rb2c.mp4 and docs/assets/rb2c.gif: ruby bench/video/make.rb
-# With `logo`, it makes docs/assets/logo.svg and logo.png: ruby bench/video/make.rb logo
+# With `logo`, it makes the icon and the logo, icon.svg, icon.png, logo.svg and logo.png: ruby bench/video/make.rb logo
 # With a time in seconds, it only draws that picture: ruby bench/video/make.rb 12.5 picture.png
 #
 # It needs rsvg-convert and ffmpeg. The numbers are in numbers.rb.
@@ -13,7 +13,7 @@ require_relative 'shapes'
 require_relative 'numbers'
 require_relative 'story'
 require_relative 'race'
-require_relative 'gem'
+require_relative 'box'
 require_relative 'ending'
 
 # All the scenes, one after the other.
@@ -49,15 +49,14 @@ class Video
     [@scenes.last, time - start + @scenes.last.class::LENGTH]
   end
 
-  # First with letters, and then with their shapes, so that nobody needs the font.
+  # The icon, and the icon with the name.
   def logo
-    file = "#{ASSETS}/logo.svg"
-    File.write("#{file}.tmp", Ending::Logo.new.picture)
+    File.write("#{ASSETS}/icon.svg", Box.picture)
+    letters("#{ASSETS}/logo.svg", Ending::Logo.new.picture)
 
-    system('rsvg-convert', '-f', 'svg', "#{file}.tmp", '-o', file, exception: true)
-    system('rsvg-convert', '-w', '1680', file, '-o', "#{ASSETS}/logo.png", exception: true)
-  ensure
-    File.delete("#{file}.tmp")
+    { 'icon' => 1120, 'logo' => 1680 }.each do |name, wide|
+      system('rsvg-convert', '-w', wide.to_s, "#{ASSETS}/#{name}.svg", '-o', "#{ASSETS}/#{name}.png", exception: true)
+    end
   end
 
   def make
@@ -74,6 +73,14 @@ class Video
   end
 
   private
+
+  # First with letters, and then with their shapes, so that nobody needs the font.
+  def letters(file, picture)
+    File.write("#{file}.tmp", picture)
+    system('rsvg-convert', '-f', 'svg', "#{file}.tmp", '-o', file, exception: true)
+  ensure
+    File.delete("#{file}.tmp")
+  end
 
   # Four at a time
   def pictures(files)

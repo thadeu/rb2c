@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./docs/assets/logo.png" alt="rb2c" width="480">
+  <img src="./docs/assets/icon.png" alt="rb2c" width="280">
 </p>
 
 <p align="center">
