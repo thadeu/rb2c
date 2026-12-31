@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The first version, an experiment.
+The first version.
 
 - YJIT is on in every file of rb2c, also with `--static`, and in `rb2c run`. `RUBY_YJIT_ENABLE=0` turns it off.
 - Lists of lists can be C: `a[i][k]`, `a.map { |row| row.sum }`, and new ones as `Array.new(n) { Array.new(n, 0.0) }`. Two matrices of 120 x 120 take
