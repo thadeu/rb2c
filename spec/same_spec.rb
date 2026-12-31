@@ -13,7 +13,8 @@ RSpec.describe 'The same answers as Ruby' do
       runs = [app, "#{folder}/main.rb"].map { |path| Thread.new { ruby(path) } }
       (expected, first), (found, second) = runs.map(&:value)
 
-      expect([first, second]).to all(be_success)
+      expect(first).to be_success, -> { expected.lines.last(5).join }
+      expect(second).to be_success, -> { found.lines.last(5).join }
       expect(expected.lines.size).to be > 119_000
       expect(builder.unit.entries.size).to be >= 95
 

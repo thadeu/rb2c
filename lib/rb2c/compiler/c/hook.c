@@ -1,6 +1,9 @@
-/* Runs the Ruby method that the C took the place of. */
+/* Runs the Ruby method that the C took the place of. At the end of the stack it raises the error of Ruby: if Ruby finds
+ * the end by itself in the middle of this call, no `rescue` can stop that error. */
 static VALUE rb2c_ruby(VALUE self, int index, int argc, const VALUE *argv)
 {
+  if (RB_UNLIKELY(ruby_stack_check())) rb_raise(rb_eSysStackError, "stack level too deep");
+
   return rb_funcallv(self, methods[index].id, argc, argv);
 }
 
