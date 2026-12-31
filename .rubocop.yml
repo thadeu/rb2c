@@ -1,0 +1,121 @@
+AllCops:
+  SuggestExtensions: false
+  DisabledByDefault: false
+  NewCops: enable
+  TargetRubyVersion: 4.0
+  Exclude:
+    - 'vendor/**/*'
+    - 'tmp/**/*'
+    # Odd code on purpose: it is what the compiler has to read
+    - 'spec/fixtures/cases/**/*'
+
+# Layout
+Layout/LineLength:
+  Max: 120
+
+Layout/EmptyLinesAroundModuleBody:
+  Enabled: true
+
+Layout/EmptyLinesAroundClassBody:
+  Enabled: true
+
+Layout/EmptyLinesAroundMethodBody:
+  Enabled: true
+
+Layout/EmptyLinesAroundBlockBody:
+  Enabled: true
+
+# Style
+Style/Documentation:
+  Enabled: false
+
+Style/DocumentationMethod:
+  Enabled: false
+
+Style/StringLiterals:
+  EnforcedStyle: single_quotes
+  Enabled: true
+
+Style/SymbolArray:
+  EnforcedStyle: brackets
+  Enabled: true
+
+Style/WordArray:
+  EnforcedStyle: brackets
+  Enabled: true
+
+Style/FrozenStringLiteralComment:
+  Enabled: true
+  SafeAutoCorrect: true
+
+Style/TrailingCommaInArrayLiteral:
+  EnforcedStyleForMultiline: consistent_comma
+
+Style/TrailingCommaInHashLiteral:
+  EnforcedStyleForMultiline: consistent_comma
+
+Style/DocumentDynamicEvalDefinition:
+  Enabled: false
+
+Style/SpecialGlobalVars:
+  Enabled: false
+
+Style/Semicolon:
+  AllowAsExpressionSeparator: true
+
+# Metrics
+# The compiler is tables: one `case` with a line for each kind of node, or for each operation.
+Metrics:
+  Exclude:
+    - 'lib/rb2c/branches.rb'
+    - 'lib/rb2c/compiler.rb'
+    - 'lib/rb2c/lists.rb'
+    - 'lib/rb2c/loops.rb'
+    - 'lib/rb2c/numbers.rb'
+    - 'lib/rb2c/strings.rb'
+    - 'lib/rb2c/unit.rb'
+
+Metrics/AbcSize:
+  Max: 21
+
+Metrics/BlockLength:
+  Exclude:
+    - 'spec/**/*'
+
+Metrics/ClassLength:
+  Max: 150
+
+Metrics/MethodLength:
+  Max: 15
+
+Metrics/CyclomaticComplexity:
+  Max: 8
+
+# Naming
+Naming/VariableName:
+  EnforcedStyle: snake_case
+
+Naming/MethodName:
+  EnforcedStyle: snake_case
+
+# Bundler
+Bundler/OrderedGems:
+  Enabled: true
+
+Naming/PredicateMethod:
+  Exclude:
+    - 'spec/**/*'
+    - 'bench/**/*'
+
+# `n`, `a` and `cr` are the names of math.
+Naming/MethodParameterName:
+  Enabled: false
+
+# `Definition#method` and `Variant#method` are the methods of the user.
+Lint/DataDefineOverride:
+  Enabled: false
+
+# Each line of the tables of operations stands alone, also when two give the same C.
+Lint/DuplicateBranch:
+  Exclude:
+    - 'lib/rb2c/numbers.rb'

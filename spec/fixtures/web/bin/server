@@ -1,0 +1,32 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'bundler/setup'
+require 'find'
+require 'json'
+require 'openssl'
+require 'rake'
+require 'yaml'
+require_relative '../lib/peaks'
+
+File.write('storage/runs', "run\n", mode: 'a')
+
+# A child has to find the Ruby of the pack too
+child = IO.popen(['ruby', '-e', 'require "find"; print RUBY_VERSION, " ", Find::VERSION'], &:read)
+
+puts JSON.generate(
+  args: ARGV,
+  child:,
+  find: Find::VERSION,
+  runs: File.readlines('storage/runs').size,
+  loud: Peaks.loud(1000).round(6),
+  c: !defined?(RB2C).nil?,
+  yaml: YAML.load_file('config/app.yml'),
+  digest: OpenSSL::Digest::SHA256.hexdigest('a')[0, 8],
+  data: DATA.read.strip,
+  env: ENV.fetch('RAILS_ENV'),
+  secrets: Dir.glob('{.env,config/*.{key,pem}}', File::FNM_DOTMATCH).sort
+)
+
+__END__
+the data of the file

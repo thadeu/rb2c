@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86-64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The static CRuby takes some minutes, so it stays in the cache
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: runtime/Dockerfile
+          target: dev
+          tags: rb2c-dev
+          load: true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      - name: Run RSpec
+        run: docker run --rm -v "$PWD":/app -w /app rb2c-dev bundle exec rspec
+
+      - name: Run the binary where there is no Ruby
+        run: |
+          mkdir -p tmp
+          docker run --rm -v "$PWD":/app -w /app rb2c-dev exe/rb2c build spec/fixtures/hello/app.rb tmp/hello
+          docker run --rm -v "$PWD/tmp":/tmp/app debian:13-slim /tmp/app/hello one two | tee answer.txt
+          grep -q '"sum":385' answer.txt
+
+      - name: Make rb2c one file, and run it where there is no Ruby
+        run: |
+          make bin
+          docker run --rm -v "$PWD":/app -w /app debian:13-slim tmp/bin/rb2c check bench/work.rb
+          docker run --rm -v "$PWD":/app -w /app alpine:3.20 tmp/bin/rb2c check bench/work.rb
+
+  oldest:
+    name: test (Ruby 4.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run RSpec
+        run: make oldest
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Run RuboCop
+        run: bundle exec rubocop

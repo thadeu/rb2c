@@ -1,0 +1,26 @@
+name: Idea
+description: Something that should be C, or work in another way
+labels: [ enhancement ]
+
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: The Ruby that you have today
+      description: Real code helps more than an example.
+      render: ruby
+    validations:
+      required: true
+
+  - type: textarea
+    id: check
+    attributes:
+      label: What `rb2c check` says about it
+      render: text
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+    validations:
+      required: true

@@ -1,0 +1,105 @@
+# frozen_string_literal: true
+
+require 'fileutils'
+
+RSpec.describe RB2C::Audit do
+  around do |example|
+    Dir.mktmpdir do |folder|
+      @app = folder
+      example.run
+    end
+  end
+
+  def write(files)
+    files.each do |path, text|
+      FileUtils.mkdir_p(File.dirname("#{@app}/#{path}"))
+      File.binwrite("#{@app}/#{path}", text)
+    end
+  end
+
+  def audit(**) = described_class.new(@app, **)
+  def found(**) = audit(**).findings.to_h { [it.path, it.line || (it.tip ? :tip : :stop)] }
+
+  it 'finds secrets, what is not for running, and packs of rb2c' do
+    write('.env' => 'A=1', '.env.example' => 'A=', 'config/master.key' => 'x', 'spec/fixtures/.env' => 'A=1',
+          'keys/private.pem' => '-----BEGIN PRIVATE KEY-----', 'keys/public.pem' => '-----BEGIN PUBLIC KEY-----',
+          'lib/spec/app.rb' => '', 'shop' => "text#{RB2C::Archive::MAGIC}", 'shop.data/versions/1/keep' => '')
+
+    expect(found).to eq(
+      '.env' => '/.env', 'config/master.key' => '/config/master.key', 'keys/private.pem' => '/keys/private.pem',
+      'spec' => '/spec/', 'shop' => '/shop', 'shop.data' => '/shop.data/'
+    )
+  end
+
+  it 'does not count the pack that `rb2c build` makes here' do
+    name = File.basename(@app)
+    write(name => "text#{RB2C::Archive::MAGIC}", "#{name}.data/versions/1/keep" => '')
+
+    expect(found).to eq({})
+  end
+
+  it 'fixes with lines in .rb2cignore, keeps the ones that are there, and then finds nothing' do
+    write('.env' => 'A=1', 'test/a.rb' => '', 'docs/a.md' => '', '.rb2cignore' => 'docs')
+    added = audit.fix(audit.findings)
+
+    expect(added).to eq(['/.env', '/test/'])
+    expect(File.read("#{@app}/.rb2cignore")).to eq("docs\n/.env\n/test/\n")
+    expect(File.read("#{@app}/.env")).to eq('A=1')
+    expect([found, audit.fix(audit.findings)]).to eq([{}, []])
+  end
+
+  it 'says which line does nothing, but not for what git leaves out too' do
+    write('.gitignore' => "/shop\n", '.rb2cignore' => "dcos\n/shop\n/.env\nnode_modules\n", 'docs/a.md' => '')
+
+    expect(audit.findings.select(&:tip).map(&:why)).to eq(['nothing is like `dcos`'])
+  end
+
+  it 'finds a command that is not there' do
+    write('config.ru' => '')
+    expect(found).to eq('bin/rails' => :stop)
+
+    write('exe/tool' => '')
+    expect([found(command: ['exe/tool']), found(command: ['exe/other'])]).to eq([{}, { 'exe/other' => :stop }])
+  end
+
+  it 'says why the gems are not ready' do
+    write('Gemfile' => "gem 'nothing_like_this'\n")
+    findings = Bundler.with_unbundled_env do
+      ENV.delete('BUNDLE_GEMFILE')
+
+      audit.findings
+    end
+
+    expect(findings.map(&:why)).to match([/the gems are not ready: .*nothing_like_this/])
+
+    allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT)
+    expect(audit.findings.map(&:why)).to eq(['the gems are not ready: there is no `ruby` here. Install it first'])
+  end
+
+  it 'names two gems, and not all of them' do
+    write('Gemfile' => '')
+    text = "ruby survey.rb: failed\n/a/definition.rb:835:in 'Bundler::Definition#materialize': Could not find " \
+           "rails-8.1.4, puma-8.2.1, rack-3.2.9, mail-2.9.1 in locally installed gems (Bundler::GemNotFound)\n"
+    one = audit
+    allow(one).to receive(:look_at).and_raise(RB2C::Error, text)
+
+    expect(one.findings.map(&:why))
+      .to eq(['the gems are not ready: rails-8.1.4, puma-8.2.1 and 2 more not found. Run `bundle install`'])
+  end
+
+  it 'does not look at the gems with a Ruby that cannot make a pack' do
+    write('Gemfile' => "gem 'nothing_like_this'\n")
+    allow(Open3).to receive(:capture3).and_return(["3.4.9\n", '', instance_double(Process::Status, success?: true)])
+
+    expect(audit.findings.map { [it.tip, it.why] })
+      .to eq([[true, 'not checked: a pack needs Ruby 4.0 or newer, and `ruby` here is 3.4.9']])
+  end
+
+  it 'ends with an error only when there is a problem, so a CI can use it' do
+    write('app.rb' => 'puts 1', '.env' => 'A=1')
+    runs = [[], ['--fix'], []].map { |more| ruby(Helpers::EXE, 'audit', @app, *more) }
+
+    expect(runs.map { |_, status| status.exitstatus }).to eq([1, 0, 0])
+    expect(runs.map(&:first)).to match([/fix  .env: a secret/, %r{added to .rb2cignore: /.env}, /no problems/])
+  end
+end

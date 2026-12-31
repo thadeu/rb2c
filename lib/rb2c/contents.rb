@@ -1,0 +1,51 @@
+# frozen_string_literal: true
+
+require 'rb2c/ignore'
+
+module RB2C
+  # What of an app goes into its pack: all of it, without what `.rb2cignore` says, what the app writes, and what this
+  # build makes. The packer and the audit both ask here, so they cannot disagree.
+  class Contents
+    FILE = '.rb2cignore'
+
+    attr_reader :app, :ignore
+
+    # keep: folders that the app writes. made: paths of this build, such as the pack that is there from the last time.
+    # only: the files of a script, when it does not need the others.
+    def initialize(app, keep: [], made: [], only: nil)
+      @app = app
+      @ignore = Ignore.of("#{app}/#{FILE}")
+      @keep = keep
+      @made = made
+      @only = only
+    end
+
+    # The path of each folder, file and link, and its File::Stat. A folder comes before what is in it.
+    def each(part = nil, &)
+      return to_enum(:each, part) unless block_given?
+
+      Dir.children([@app, *part].join('/')).sort.each do |name|
+        path = [*part, name].join('/')
+        stat = File.lstat("#{@app}/#{path}")
+        next if out?(path, stat)
+
+        yield path, stat
+        each(path, &) if stat.directory?
+      end
+    end
+
+    private
+
+    # A socket or a pipe is of a program that runs now.
+    def out?(path, stat)
+      return true unless wanted?(path)
+      return true if @ignore.hidden?(path, folder: stat.directory?) || @keep.include?(path)
+
+      made?(path) || !(stat.file? || stat.directory? || stat.symlink?)
+    end
+
+    def wanted?(path) = @only.nil? || @only.any? { it == path || it.start_with?("#{path}/") }
+
+    def made?(path) = @made.any? { File.identical?("#{@app}/#{path}", it) }
+  end
+end

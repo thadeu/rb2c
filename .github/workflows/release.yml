@@ -1,0 +1,81 @@
+name: release
+
+# A tag such as v0.1.0 makes the GitHub release: rb2c for Linux and for a Mac, checksums.txt, and rb2c.rb for the tap of
+# Homebrew. The tag has to be the version in lib/rb2c/version.rb.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make rb2c one file
+        run: make bin BIN=tmp/dist/linux-${{ matrix.arch }}
+
+      - name: Check that the tag is the version
+        run: test "v$(tmp/dist/linux-${{ matrix.arch }}/rb2c version)" = "$TAG"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: tmp/dist/linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  release:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: tmp/dist
+
+      # An artifact does not keep the mode of a file
+      - name: Make the files of the release
+        run: |
+          chmod +x tmp/dist/linux-*/rb2c
+          docker run --rm -v "$PWD":/app -w /app ruby:4.1 ruby packaging/release.rb
+
+      - name: Install it as a person does
+        run: |
+          docker run --rm -e RB2C_VERSION="$TAG" -e RB2C_URL=file:///app/tmp/dist -v "$PWD":/app:ro ruby:4.1 bash -c '
+            set -e
+            sh /app/install.sh
+            mkdir /tmp/try && cd /tmp/try
+            echo "puts 42" > main.rb
+            rb2c build main.rb
+            test "$(./main)" = 42
+          '
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" tmp/dist/*.tar.gz tmp/dist/checksums.txt tmp/dist/rb2c.rb --generate-notes --verify-tag

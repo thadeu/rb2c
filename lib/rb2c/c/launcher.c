@@ -1,0 +1,401 @@
+/*
+ * The start of a packed app. The file is this program, then the files of the app in gzip, then a trailer.
+ *
+ * The first run opens the files in DATA/versions/ID. Then it runs the Ruby that is there, with the libc and the libraries
+ * that are there, so nothing of the machine is needed. A copy without a trailer is `bin/ruby` of the opened folder.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <ftw.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <zlib.h>
+
+#define MAGIC "RB2CPACK"
+#define PATH_SIZE 4096
+#define ROOM (1 << 20)
+
+struct trailer { char id[32], name[64]; uint64_t start, size, web; char magic[8]; };
+
+struct source { FILE *file; uint64_t left; z_stream z; unsigned char in[ROOM], out[ROOM]; size_t at, filled; };
+
+static void stop(const char *format, ...)
+{
+  va_list list;
+
+  va_start(list, format);
+  fprintf(stderr, "rb2c: ");
+  vfprintf(stderr, format, list);
+  fprintf(stderr, "\n");
+  va_end(list);
+
+  exit(1);
+}
+
+static void join(char *out, const char *format, ...)
+{
+  va_list list;
+  int size;
+
+  va_start(list, format);
+  size = vsnprintf(out, PATH_SIZE, format, list);
+  va_end(list);
+
+  if (size >= PATH_SIZE) stop("a path is too long");
+}
+
+/* mkdir -p, for the owner only: nobody else can change what will run. */
+static void folder(const char *path)
+{
+  char part[PATH_SIZE];
+  char *at;
+
+  join(part, "%s", path);
+
+  for (at = part + 1; *at; at++) {
+    if (*at != '/') continue;
+
+    *at = 0;
+    mkdir(part, 0700);
+    *at = '/';
+  }
+
+  if (mkdir(part, 0700) != 0 && errno != EEXIST) stop("cannot make %s: %s", part, strerror(errno));
+}
+
+/* The next bytes of the archive. The gzip has many parts, one after the other. */
+static void fill(struct source *s)
+{
+  int state;
+
+  s->at = 0;
+  s->z.next_out = s->out;
+  s->z.avail_out = ROOM;
+
+  while (s->z.avail_out > 0) {
+    if (s->z.avail_in == 0 && s->left > 0) {
+      size_t want = s->left < ROOM ? s->left : ROOM;
+
+      if (fread(s->in, 1, want, s->file) != want) stop("the file is not complete");
+
+      s->left -= want;
+      s->z.next_in = s->in;
+      s->z.avail_in = want;
+    }
+
+    if (s->z.avail_in == 0) break;
+
+    state = inflate(&s->z, Z_NO_FLUSH);
+
+    if (state == Z_STREAM_END) inflateReset(&s->z);
+    else if (state != Z_OK) stop("the file is damaged");
+  }
+
+  s->filled = ROOM - s->z.avail_out;
+
+  if (s->filled == 0) stop("the file ends too soon");
+}
+
+static void take(struct source *s, char *to, size_t size)
+{
+  while (size > 0) {
+    size_t part;
+
+    if (s->at == s->filled) fill(s);
+
+    part = s->filled - s->at < size ? s->filled - s->at : size;
+    memcpy(to, s->out + s->at, part);
+    s->at += part;
+    to += part;
+    size -= part;
+  }
+}
+
+static void copy_file(struct source *s, const char *path, uint64_t size, int mode)
+{
+  int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, mode);
+
+  if (fd < 0) stop("cannot write %s: %s", path, strerror(errno));
+
+  while (size > 0) {
+    size_t part;
+
+    if (s->at == s->filled) fill(s);
+
+    part = s->filled - s->at < size ? s->filled - s->at : size;
+
+    if (write(fd, s->out + s->at, part) != (ssize_t)part) stop("cannot write %s: %s", path, strerror(errno));
+
+    s->at += part;
+    size -= part;
+  }
+
+  if (close(fd) != 0) stop("cannot write %s: %s", path, strerror(errno));
+}
+
+/* Each item is a type, a mode, the size of the path and the size of what comes after it. */
+static void open_files(struct source *s, const char *root)
+{
+  char path[PATH_SIZE], name[PATH_SIZE], target[PATH_SIZE];
+
+  for (;;) {
+    uint32_t head[3];
+    uint64_t size;
+
+    take(s, (char *)head, sizeof(head));
+
+    if (head[0] == 'e') return;
+
+    take(s, (char *)&size, sizeof(size));
+
+    if (head[2] >= PATH_SIZE) stop("the file is damaged");
+
+    take(s, name, head[2]);
+    name[head[2]] = 0;
+    join(path, "%s/%s", root, name);
+
+    if (head[0] == 'd') {
+      if (mkdir(path, 0700) != 0 && errno != EEXIST) stop("cannot make %s: %s", path, strerror(errno));
+    }
+    else if (head[0] == 'l') {
+      if (size >= PATH_SIZE) stop("the file is damaged");
+
+      take(s, target, size);
+      target[size] = 0;
+
+      if (symlink(target, path) != 0) stop("cannot make %s: %s", path, strerror(errno));
+    }
+    else copy_file(s, path, size, head[1]);
+  }
+}
+
+static int erase(const char *path, const struct stat *stat, int type, struct FTW *ftw)
+{
+  (void)stat;
+  (void)type;
+  (void)ftw;
+
+  return remove(path);
+}
+
+static void first_run(FILE *file, const struct trailer *t, const char *data, const char *root)
+{
+  char part[PATH_SIZE], name[PATH_SIZE];
+  struct source *s;
+  int lock;
+
+  join(part, "%s/versions", data);
+  folder(part);
+
+  /* One opens the files, and the others wait. The lock ends with the process, also when it is killed */
+  join(name, "%s/lock", data);
+  lock = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+
+  if (lock < 0 || flock(lock, LOCK_EX) != 0) stop("cannot lock %s: %s", name, strerror(errno));
+
+  if (access(root, F_OK) == 0) {
+    close(lock);
+    return;
+  }
+
+  /* What a first run that did not end left there */
+  join(part, "%s/versions/.%.32s", data, t->id);
+  nftw(part, erase, 16, FTW_DEPTH | FTW_PHYS);
+  folder(part);
+
+  s = calloc(1, sizeof(*s));
+
+  if (!s || inflateInit2(&s->z, 15 + 16) != Z_OK) stop("no memory");
+
+  fseek(file, (long)t->start, SEEK_SET);
+  s->file = file;
+  s->left = t->size;
+  open_files(s, part);
+  inflateEnd(&s->z);
+  free(s);
+
+  if (rename(part, root) != 0) stop("cannot make %s: %s", root, strerror(errno));
+
+  close(lock);
+}
+
+static void data_folder(const struct trailer *t, char *out)
+{
+  char here[PATH_SIZE];
+  const char *asked = getenv("RB2C_DATA"), *cache = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+
+  if (!getcwd(here, sizeof(here))) stop("cannot read the current folder");
+
+  if (asked && asked[0] == '/') join(out, "%s", asked);
+  else if (asked && asked[0]) join(out, "%s/%s", here, asked);
+  else if (t->web) join(out, "%s/%s.data", here, t->name);
+  else if (cache && cache[0] == '/') join(out, "%s/rb2c/%s", cache, t->name);
+  else if (home && home[0] == '/' && access(home, W_OK) == 0) join(out, "%s/.cache/rb2c/%s", home, t->name);
+  else join(out, "/tmp/rb2c-%d/%s", (int)getuid(), t->name);
+}
+
+/* A program can need the value from before the pack, such as rb2c itself, which runs the Ruby of the machine. */
+static void keep(const char *key, const char *old)
+{
+  char name[PATH_SIZE];
+
+  join(name, "RB2C_WAS_%s", key);
+
+  if (old) setenv(name, old, 1);
+  else unsetenv(name);
+}
+
+/* Puts `value` before what the variable has now, and only once. */
+static void put_first(char *value, const char *old, char mark)
+{
+  size_t size = strlen(value);
+  const char *at = old, *found;
+  char *to = value + size;
+
+  while (*at) {
+    found = strstr(at, value);
+
+    if (found != at) {
+      size_t part = strcspn(at, (char[]){mark, 0});
+
+      if (to + part + 2 > value + PATH_SIZE * 2) stop("a variable is too long");
+
+      *to++ = mark;
+      memcpy(to, at, part);
+      to += part;
+      at += part;
+    }
+    else at += strnlen(value, size);
+
+    if (*at == mark) at++;
+  }
+
+  *to = 0;
+}
+
+/*
+ * The lines of the file `env`: KEY=value always, KEY?=value only when it has none, KEY+=value before the one it has.
+ * KEY!= takes it away. KEY:=value and KEY-=value forget what it had outside of the pack, and keep what a program of the
+ * pack adds to it. The first is a list with `:`, and the second a list with spaces.
+ */
+static void set_env(const char *root)
+{
+  char path[PATH_SIZE], line[PATH_SIZE], value[PATH_SIZE * 2];
+  const char *now = getenv("RB2C_ROOT");
+  int again = now && strcmp(now, root) == 0;
+  FILE *file;
+
+  join(path, "%s/env", root);
+  file = fopen(path, "r");
+
+  if (!file) stop("cannot read %s", path);
+
+  while (fgets(line, sizeof(line), file)) {
+    char *equal = strchr(line, '='), *from, *to = value, kind;
+    const char *old;
+
+    if (!equal || equal == line) continue;
+
+    line[strcspn(line, "\n")] = 0;
+    kind = equal[-1];
+    equal[strchr("?+:-!", kind) ? -1 : 0] = 0;
+    old = getenv(line);
+
+    if (kind == '?' && old) continue;
+
+    /* Not for the app, whatever the machine has */
+    if (kind == '!') {
+      if (!again) keep(line, old);
+
+      unsetenv(line);
+      continue;
+    }
+
+    for (from = equal + 1; *from && to < value + PATH_SIZE; ) {
+      if (strncmp(from, "$ROOT", 5) == 0) {
+        to += snprintf(to, PATH_SIZE, "%s", root);
+        from += 5;
+      }
+      else *to++ = *from++;
+    }
+
+    *to = 0;
+
+    if (old && old[0] && (kind == '+' || (again && strchr(":-", kind)))) put_first(value, old, kind == '-' ? ' ' : ':');
+
+    if (!again) keep(line, old);
+
+    setenv(line, value, 1);
+  }
+
+  fclose(file);
+}
+
+static void run(const char *root, const char *script, int argc, char **argv)
+{
+  char loader[PATH_SIZE], libraries[PATH_SIZE], ruby[PATH_SIZE], start[PATH_SIZE], name[PATH_SIZE];
+  char **list = calloc(argc + 10, sizeof(char *));
+  int i, count = 0;
+
+  join(loader, "%s/lib/ld.so", root);
+  join(libraries, "%s/ruby/lib:%s/lib", root, root);
+  join(ruby, "%s/ruby/bin/ruby", root);
+  join(name, "%s/bin/ruby", root);
+
+  list[count++] = loader;
+  list[count++] = "--library-path";
+  list[count++] = libraries;
+  list[count++] = "--argv0";
+  list[count++] = name;
+  list[count++] = ruby;
+
+  if (script) {
+    join(start, "%s/%s", root, script);
+    list[count++] = start;
+  }
+
+  for (i = 1; i < argc; i++) list[count++] = argv[i];
+
+  set_env(root);
+  setenv("RB2C_ROOT", root, 1);
+  execv(loader, list);
+
+  stop("cannot run %s: %s", loader, strerror(errno));
+}
+
+int main(int argc, char **argv)
+{
+  char me[PATH_SIZE], data[PATH_SIZE], root[PATH_SIZE];
+  struct trailer t;
+  ssize_t size = readlink("/proc/self/exe", me, sizeof(me) - 1);
+  FILE *file;
+
+  if (size < 0) stop("cannot read /proc/self/exe");
+
+  me[size] = 0;
+  file = fopen(me, "rb");
+
+  if (!file || fseek(file, -(long)sizeof(t), SEEK_END) != 0 || fread(&t, sizeof(t), 1, file) != 1) stop("cannot read %s", me);
+
+  if (memcmp(t.magic, MAGIC, sizeof(t.magic)) != 0) {
+    *strrchr(me, '/') = 0;
+    *strrchr(me, '/') = 0;
+    run(me, NULL, argc, argv);
+  }
+
+  data_folder(&t, data);
+  join(root, "%s/versions/%.32s", data, t.id);
+
+  if (access(root, F_OK) != 0) first_run(file, &t, data, root);
+
+  fclose(file);
+  run(root, "start.rb", argc, argv);
+}

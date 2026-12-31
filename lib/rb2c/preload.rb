@@ -1,0 +1,29 @@
+# frozen_string_literal: true
+
+# Every Ruby of a packed app loads this first.
+
+# Ruby looks for its library where it was built. RUBYLIB lets it start, but it comes before the gems, and then a newer
+# gem such as json would lose to the one that comes with Ruby. So the folders go to the places that they normally have.
+built = "#{File.read("#{__dir__}/prefix")}/"
+moved = "#{__dir__}/ruby/lib/ruby"
+ours = ENV.fetch('RUBYLIB', '').split(':').select { it.start_with?(moved) }
+
+$LOAD_PATH.shift while ours.include?($LOAD_PATH.first)
+$LOAD_PATH.map! { |path| path.start_with?(built) ? "#{moved}/#{path.delete_prefix(built)}" : path }
+
+# A small machine has no time zones, and TZInfo only looks for them in the system.
+unless File.directory?('/usr/share/zoneinfo')
+  zones = "#{__dir__}/share/zoneinfo"
+
+  trace = TracePoint.new(:end) do |point|
+    next unless point.self.is_a?(Module) && point.self.name == 'TZInfo::DataSources::ZoneinfoDataSource'
+
+    trace.disable
+    point.self.search_path = [zones]
+  end
+
+  trace.enable if File.directory?(zones)
+end
+
+native = "#{__dir__}/native/rb2c_app.so"
+require native if File.file?(native)

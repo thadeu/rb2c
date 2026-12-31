@@ -1,0 +1,209 @@
+# One file from a script or an app
+
+## A script
+
+```bash
+rb2c build main.rb
+./main                 # on a machine without Ruby
+```
+
+It needs Linux, Ruby 4.0 or newer, and gcc when some methods go to C. On a Mac, it runs [in Docker](install.md#on-a-mac). rb2c reads `main.rb` and
+follows what it requires:
+
+| | |
+|---|---|
+| The code only requires files | `main.rb` and those files go in, and nothing else of the folder |
+| The code uses its folder: `__dir__`, `__FILE__`, `load`, or a `require` with an expression | **all of the folder** goes in, with the assets |
+| There is a `Gemfile` | all of the folder, and the gems of the `Gemfile` |
+| There is no `Gemfile` | the gems that the code requires by name, and the gems that those need |
+
+It says what it did:
+
+```text
+  inside: all of /home/me/blog, because main.rb:3 uses __dir__
+```
+
+`File.read('data.txt')`, without `__dir__`, reads from the folder where you **run** the program, as in Ruby. So that file does not go in.
+To take all of a folder in any case, use `rb2c build . blog --command main.rb`. When all of the folder goes in, `.rb2cignore` says what stays
+out.
+
+A gem that is only required with an expression, such as `names.each { require it }`, is not found. Put it in a `Gemfile`.
+
+### Smaller, with --static
+
+`rb2c build main.rb --static` puts everything in the binary itself, and opens no files on the machine:
+
+| | Normal | `--static` |
+|---|---|---|
+| Size of `puts 1` | 13.9 MB | 10.4 MB |
+| Start and end | 10.3 ms | 2.0 ms |
+| The first run | 92 ms, to open its files | 2.0 ms |
+| Gems, OpenSSL, YAML, `DATA`, assets | yes | no |
+| YJIT | with `RUBY_YJIT_ENABLE=1` | no |
+| Runs on Alpine | yes | no |
+| Needs | Ruby 4.0 or newer | the static Ruby 4.1 of `make runtime` |
+
+## An app with a Gemfile
+
+`rb2c build` of a **folder** makes one file from a whole app, such as a Rails app. The machine that runs it needs no Ruby, no Bundler and no
+gems.
+
+```bash
+# where the app already runs: Linux, Ruby 4.0 or newer, `bundle install` done, assets built
+cd shop
+rb2c build                  # makes the file `shop`
+
+# on a machine without Ruby
+export SECRET_KEY_BASE=...
+./shop rails db:prepare
+./shop                      # bin/rails server
+```
+
+| | Reads | Makes |
+|---|---|---|
+| `rb2c build` | this folder | a file with the name of the folder |
+| `rb2c build . store` | this folder | `store` |
+| `rb2c build ../blog` | `../blog` | `blog`, in this folder |
+
+It is not a new way to run Ruby. It is **your CRuby** with your gems, so what works in the app works here too: C extensions, OpenSSL,
+YAML, Zeitwerk, views, credentials and YJIT.
+
+For production with Docker, see [Use with Rails](use-with-rails.md).
+
+## What is inside
+
+| | |
+|---|---|
+| Ruby | the `ruby` that is in the `PATH`, with its library |
+| Gems | those of the Gemfile, as they are installed, without the groups `development` and `test` |
+| Libraries | each `.so` that Ruby and the gems need, with the libc. So it also runs on Alpine, and on an older Linux |
+| System | the certificates for HTTPS, and the time zones when the app has the gem `tzinfo`, as Rails does |
+| App | the folder, without what `.rb2cignore` says |
+| C | the methods of the app that calculate, in any `.rb` file, and of the gems of `--gem`. It needs gcc only when there are some |
+
+`BUNDLE_WITHOUT` changes the groups.
+
+## What goes in
+
+**All the folder, and you decide what stays out**, with a `.rb2cignore`. Its rules are those of a `.gitignore`:
+
+```text
+/.env
+/spec/
+*.psd
+!logo.psd
+```
+
+rb2c does not leave out a secret for you. It prints `secrets inside: .env`, and goes on. The file is not encrypted: who has it can read all
+that is inside. Give a secret to the app as an environment variable, such as `RAILS_MASTER_KEY`.
+
+It also prints `other packs inside: shop-amd64`, when the folder has a file that rb2c made before, with another name. That one makes the new
+file much larger, so put it in `.rb2cignore`.
+
+These never go in: the pack that you are making, its `.data` folder, the folders that the app writes (see below), and a second copy of the
+gems, when they are installed inside the app.
+
+## Audit
+
+```bash
+rb2c audit          # what is wrong. It only reads
+rb2c audit --fix    # adds the lines to .rb2cignore, and changes nothing else
+```
+
+```text
+  fix  .env: a secret, and who has the pack can read it
+  fix  spec: the app does not need it to run (1.1 MB)
+  you  bin/rails: there is no such file, so say what to run with --command
+  tip  .rb2cignore: nothing is like `dcos`
+```
+
+| | |
+|---|---|
+| `fix` | `--fix` can do it: a secret, a folder that is only for a developer, an old pack |
+| `you` | only you can do it: a command that is not there, gems that are not installed |
+| `tip` | not an error: a line that does nothing, a file of more than 10 MB |
+
+It ends with 1 when there is a `fix` or a `you`, so a CI can use it. It knows a secret by its name, or by the text of a `.pem`. It cannot
+find one inside of your code. Give it the same `--command` and `--keep` as the build.
+
+## The first run
+
+The first run opens the files. It takes about half a second for a new Rails app, a second for a large one, and 92 ms for a small script. The
+next ones start as fast as the app does without rb2c.
+
+| | |
+|---|---|
+| A web app (it has a `config.ru`) | `./shop.data`, in the current folder |
+| A tool | `~/.cache/rb2c/NAME` |
+| `RB2C_DATA=/data` | there |
+
+`storage`, `log` and `tmp` of a web app are in that folder, so **keep it between two versions**, as a volume. `--keep public/uploads` adds
+another folder to them.
+
+Each version of the app has its own folder in `versions/`, and rb2c does not delete the old ones, because one can still be running.
+
+The folder cannot be on a disk that is mounted with `noexec`.
+
+## Commands
+
+```bash
+./shop rails console        # a command of bin/
+./shop rake -T              # or of a gem
+```
+
+An app with a `config.ru` and no `bin/rails` needs `--command`, as in `--command puma`.
+
+`--env KEY=value` gives a variable for when the machine has none. A web app has `RAILS_ENV` and `RACK_ENV` as `production`, and `--env`
+changes that. The value can be read in the file, so it is not for a secret.
+
+A folder without `config.ru` is a tool. It has one command, and all the arguments go to it:
+
+```bash
+rb2c build . mytool --command exe/mytool
+```
+
+`make bin` does this with rb2c itself, and gives `tmp/bin/rb2c`.
+
+## Gems in C
+
+A gem stays as it is, except the ones that you name:
+
+```bash
+rb2c build --gem chunky_png --gem rqrcode_core
+```
+
+`rb2c check` on the folder of a gem says if it is worth it. With `chunky_png` 1.4, 22 methods go to C. An image of 600 x 400:
+
+| | Ruby | YJIT | rb2c |
+|---|---|---|---|
+| read, with the paeth filter | 144 ms | 41 ms | **8.8 ms** |
+| write, with the paeth filter | 155 ms | 34 ms | **22 ms** |
+| read, with a colour table | 20 ms | 6.9 ms | 20 ms |
+| write, without a filter | 23 ms | 22 ms | 23 ms |
+
+The last two are not faster. The colours come from an object, which the C cannot read, so Ruby does the work. Set
+`RUBY_YJIT_ENABLE=1` to run it with YJIT. A Rails app does not need that: Rails turns YJIT on by itself, also in a pack.
+
+## What it does not bring
+
+- **Programs** that the app runs, such as `ffmpeg` or `psql`.
+- **A library that a gem opens by itself.** `ldd` does not see it. Add it by name: `--lib libvips.so.42`.
+- Another architecture. Build on arm64 for arm64, and on x86-64 for x86-64.
+
+## Real apps
+
+On 2026-12-30, two Rails 8.1 apps ran like this in Debian without Ruby, and their code did not change:
+
+| | One with SQLite and Solid Queue | One with PostgreSQL and libvips |
+|---|---|---|
+| Build | 5.2 s | 2.7 s |
+| File | 59 MB | 74 MB |
+| Methods in C | none | 1 |
+
+The method in C makes the waveform of a song, from a million samples: 19 to 24 ms in Ruby and 600 µs in C, with the same answer. The whole job
+went from 145 to 122 ms, because most of its time is in `ffmpeg`. Starting Rails takes the same time as before.
+
+**A normal web app does not get faster.** What it gets is one file.
+
+Some versions of gems have no build for Ruby 4.1. In both apps, `nokogiri`, `sqlite3`, `ffi` or `pg` needed a newer version in the
+`Gemfile.lock`. That is part of moving to Ruby 4.1, with rb2c or without it.

@@ -1,0 +1,22 @@
+name: Bench
+
+# By hand only: the machines of GitHub are shared, so compare the columns, and not two runs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the benchmark
+        run: make bench | tee bench.txt
+
+      - name: Show the tables
+        run: grep '^|' bench.txt >> "$GITHUB_STEP_SUMMARY"

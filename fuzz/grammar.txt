@@ -1,0 +1,243 @@
+# What a random method is made of. `{int}` becomes some code that gives an integer. `$i` is a new variable that the rest
+# of the line can read: i and w for an integer, f for a float, l for a list of integers. `$_` is the last one again.
+#
+# Nothing here can run for a long time, or make a very large value:
+# - each loop ends after `{small}` turns, or at the end of a list that the loop does not change (`{given}`)
+# - in a loop, an integer only grows by one step (`step`)
+
+int
+  ({int} + {int})
+  ({int} - {int})
+  ({int} * {int})
+  ({int} / {int})
+  ({int} % {int})
+  ({int} & {int})
+  ({int} | {int})
+  ({int} ^ {int})
+  ({int} << {shift})
+  ({int} >> {shift})
+  ({int} ** {tiny})
+  (-{int})
+  (~{int})
+  {int}.abs
+  {int}.succ
+  {int}.pred
+  {int}.div({int})
+  {int}.round({tiny})
+  [{int}, {int}].max
+  [{int}, {int}, {int}].min
+  Integer.sqrt({int})
+  {float}.to_i
+  {float}.floor
+  {float}.ceil
+  {float}.round
+  {float}.truncate
+  ({bool} ? {int} : {int})
+  (case {int} when {digit}, {digit} then {int} when 3..40 then {int} else {int} end)
+  {ints}[{int}]
+  {ints}[{tiny}]
+  {ints}.size
+  {ints}.sum
+  {ints}.max
+  {ints}.min
+  {ints}.first
+  {ints}.last
+  {str}.getbyte({tiny})
+  {str}.bytesize
+  {str}.size
+  ({int} if {bool}).to_i
+  helper{one}({int}, {int})
+  deep({tiny}, {int})
+  optional({int})
+  optional({int}, {int})
+  optional({int}, {int}, {bool})
+  named({int})
+  named({int}, limit: {int})
+  named({int}, limit: {int}, by: {int})
+  ({small}..{small}).sum { |$i| {int} }
+  {small}.times.sum { |$i| {int} }
+  {ints}.sum { |$i| {int} }
+  {ints}.sum { |$i| next {int} if {bool}; {int} }
+  {ints}.count { |$i| {bool} }
+  {ints}.reduce({int}) { |$i, $i| ({int}) & 0xFFFFFFFF }
+  {str}.each_byte.sum { |$i| {int} }
+  {ints}.each_slice({slice}).sum { |$l| {int} }
+
+float
+  ({float} + {float})
+  ({float} - {float})
+  ({float} * {float})
+  ({float} / {float})
+  ({float} % {float})
+  ({int} + {float})
+  ({float} * {int})
+  ({int} - {float})
+  ({float} / {int})
+  ({float} % {int})
+  ({float} ** 2)
+  ({float} ** {tiny})
+  ({int} ** {float})
+  ({float} ** 0.5)
+  (-{float})
+  {float}.abs
+  {int}.to_f
+  {int}.fdiv({int})
+  {float}.fdiv({int})
+  {float}.round({digit})
+  Math.sqrt({float})
+  Math.sin({float})
+  Math.log({float})
+  Math.exp({float})
+  Math.sqrt({int})
+  [{float}, {float}].max
+  [{float}, {float}].min
+  ({bool} ? {float} : {float})
+  {floats}[{tiny}]
+  {floats}.sum
+  {floats}.max
+  {floats}.min
+  {floats}.first
+  {floats}.last
+  curve({float}, {float})
+  {floats}.sum { |$f| {float} }
+  {small}.times.sum { |$i| {float} }
+  {floats}.reduce({float}) { |$f, $f| {float} }
+
+bool
+  ({int} < {int})
+  ({int} <= {int})
+  ({int} > {float})
+  ({float} >= {float})
+  ({float} < {int})
+  ({int} == {int})
+  ({int} != {float})
+  ({float} == {float})
+  ({float} != {float})
+  {int}.zero?
+  {int}.even?
+  {int}.odd?
+  {int}.positive?
+  {float}.negative?
+  {float}.zero?
+  {float}.nan?
+  {float}.finite?
+  (!{bool})
+  ({bool} && {bool})
+  ({bool} || {bool})
+  ({str} == {str})
+  {ints}.empty?
+  {str}.empty?
+  {int}.nil?
+  {ints}.any? { |$i| {bool} }
+  {floats}.all? { |$f| {bool} }
+  ({small}..{small}).none? { |$i| {bool} }
+
+ints
+  [{int}, {int}]
+  [{int}, {int}, {int}]
+  {ints}.map { |$i| {int} }
+  {small}.times.map { |$i| {int} }
+  Array.new({small}, {int})
+  Array.new({small}) { |$i| {int} }
+  {str}.bytes
+  {str}.unpack('{letter}*')
+  {ints}.dup
+  {ints}.each_slice({slice}).map { |$l| {int} }
+  {ints}.each_with_index.map { |$i, $i| {int} }
+
+floats
+  [{float}, {float}]
+  {floats}.map { |$f| {float} }
+  {ints}.map { |$i| {float} }
+  Array.new({small}, {float})
+
+str
+  ({str} + {str})
+  ({str} * {tiny})
+  {str}.reverse
+  {str}.b
+  {str}.dup
+  {str}.byteslice({tiny}, {tiny})
+  {str}[{tiny}]
+  {ints}.pack('{letter}*')
+
+small
+  ({int} & 15)
+  ({int} & 7)
+  {digit}
+  {given}.size
+
+tiny
+  ({int} & 3)
+  {digit}
+
+shift
+  ({int} & 31)
+  {digit}
+  61
+  62
+  63
+  64
+  (-{digit})
+
+slice
+  3
+  2
+  1
+  {tiny}
+
+letter
+  C
+  n
+  N
+  v
+  V
+
+one
+  1
+  2
+
+statement
+  {set}
+  {set}
+  {set}
+  {set}
+  {add}
+  {poke}
+  if {bool}; {body}; end
+  if {bool}; {body}; else; {body}; end
+  unless {bool}; {body}; end
+  {poke}
+  {set}
+  {set}
+  {set}
+  return {any} if {bool}
+  raise ArgumentError, 'random' if {atom} == {digit}
+  case {int}; when {digit} then {set}; when {digit}..{digit} then {set}; else {set}; end
+
+loop
+  {small}.times do |$i|; {turn}; end
+  {small}.upto({small}) do |$i|; {turn}; end
+  {small}.downto({digit}) do |$i|; {turn}; end
+  ({small}..{small}).each do |$i|; {turn}; end
+  ({small}...{small}).each { |$i| {set} }
+  {given}.each do |$i|; {turn}; end
+  {given}.each_with_index do |$i, $i|; {turn}; end
+  {given}.each_slice({slice}) do |$l|; {turn}; end
+  $w = 0; while $_ < {small}; $_ += 1; {turn}; end
+  $w = {small}; until $_ <= 0; $_ -= 1; {turn}; end
+  $w = 0; loop do; $_ += 1; break if $_ > {small}; {turn}; end
+  {text}.each_byte do |$i|; {turn}; end
+
+jump
+  next if {bool}
+  break if {bool}
+
+step
+  = ({int}) & 0xFFFFFFFF
+  = {int} % 1_000_003
+  += {atom}
+  -= {atom}
+  *= 31
+  ^= {atom}
+  = {atom}

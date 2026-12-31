@@ -1,0 +1,36 @@
+name: Wrong answer or crash
+description: The program is different with rb2c
+labels: [ bug ]
+
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: The smallest code that shows it
+      description: With the call and its arguments.
+      render: ruby
+    validations:
+      required: true
+
+  - type: textarea
+    id: answers
+    attributes:
+      label: What Ruby gives, and what rb2c gives
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where
+      options: [ Extension, Binary, Both, The compiler itself fails ]
+    validations:
+      required: true
+
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      placeholder: Linux x86-64, Debian 13, gcc 14.2, commit abc1234
+    validations:
+      required: true

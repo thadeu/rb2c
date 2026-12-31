@@ -1,0 +1,44 @@
+# Changelog
+
+## Unreleased
+
+The first version, an experiment.
+
+- `rb2c ext` compiles the methods that calculate, and makes an extension for the Ruby that runs.
+- A method can have defaults and keywords. Ruby still reads the arguments, so its errors, `arity` and `parameters` are the same.
+- `rb2c build main.rb` makes one file from a script, with the Ruby and the gems that are installed. It takes what the script requires, or all of
+  its folder when the code uses it, and says why.
+- It works with Ruby 4.0 and newer. `--static` always has Ruby 4.1 inside.
+- `install.sh`, for Linux and for a Mac with Docker, and a formula of Homebrew.
+- `rb2c build --static` makes a smaller binary, with a static CRuby inside and no JIT.
+- `rb2c build folder` makes one file from an app with a Gemfile, such as a Rails app: Ruby, the gems, the libraries of the system and the app.
+  `--command` picks what it runs, and `--lib` adds a library that a gem opens by itself.
+- **All the folder goes into the pack, and `.rb2cignore` says what stays out**, with the rules of a `.gitignore`. rb2c leaves nothing out by
+  itself any more, also no secret: it only prints the ones that are inside.
+- `rb2c build . out/shop` makes the folder `out` when it is not there.
+- `docs/use-with-rails.md`: a Rails app in production, with Docker.
+- `rb2c build` and `rb2c audit`, with nothing after them, take the folder where they run. The file gets the name of the folder.
+- `rb2c audit` finds secrets, folders that are only for a developer, old packs and a wrong command. `--fix` writes `.rb2cignore`.
+- `--keep public/uploads` for more folders that the app writes, and `--env KEY=value`.
+- The methods in any `.rb` file of the app can be C, and not only those of `app`, `lib`, `bin` and `exe`. A template that is not Ruby does
+  not stop the build.
+- A pack does not take the last pack and its data with it, which made each build larger.
+- The build says when the command is not there. Before, only the pack said it.
+- `# rb2c: ruby` over a method keeps it in Ruby.
+- `make fuzz` writes random methods, calls them with good and bad arguments, and compares the answers of Ruby and of C.
+- A minus before a negative float, `-(-1.5)`, gave C that gcc did not accept, and the build stopped.
+- A call from a class with a parent or a module no longer goes to a method outside of every class, which gave a wrong answer when the parent
+  had one of that name.
+- `make bin` makes one file of rb2c itself.
+- The C reads `@variables`, and knows `map`, `each_slice`, `max`, `min`, `first`, `last`, `sum` without a block, `round(digits)` and `Array.new`.
+- Strings as bytes: `getbyte`, `setbyte`, `each_byte`, `bytes`, `unpack` and others. When the C gives up, a string that it changed goes back
+  to how it was before Ruby starts again.
+- New strings and lists: `''.b`, `<<`, `reverse`, `pack('C*')`, `[]`, `list[i] = x`.
+- Tables in constants, such as `ALPHABET = '...'` and `TABLE = [...].freeze`. A constant is found from the place that reads it, and no
+  longer only by its name, which could take one of another class.
+- `case`, `for`, `raise`, `tap`, `nil` in an argument, arguments that are not used, and functions of a module.
+- `rb2c build folder --gem NAME` also compiles a gem.
+- A packed app does not load the gems of the machine any more when `BUNDLE_PATH` or `BUNDLE_GEMFILE` is set there.
+- Methods with `secure`, `constant_time` or `fixed_length` in the name stay in Ruby: their time must not depend on the value.
+- `rb2c check` shows a table of the methods: which go to C, and why the others stay in Ruby. With no file, it takes all of the folder.
+- `rb2c c` prints the C.
