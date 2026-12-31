@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `rb2c version` says the commit that it was made from: `rb2c version 0.1.1 (1a2b3c4) darwin/arm64`.
+- A recursion with no end in a Thread could stop the program with an error that no `rescue` got.
+
 ## 0.1.0 - 2026-12-31
 
 The first version.

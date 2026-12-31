@@ -35,7 +35,7 @@ module RB2C
 
     private
 
-    def version = puts("rb2c version #{VERSION} #{Machine::Target.here}")
+    def version = puts(['rb2c version', VERSION, *("(#{COMMIT})" if COMMIT), Machine::Target.here].join(' '))
 
     # After a script or a test, --help is for them.
     def help?

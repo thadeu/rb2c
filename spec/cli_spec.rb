@@ -147,6 +147,18 @@ RSpec.describe 'rb2c' do
       expect(go('version').first).to eq("rb2c version #{RB2C::VERSION} #{RB2C::Machine::Target.here}\n")
     end
 
+    it 'says the commit, in a file of rb2c' do
+      Dir.mktmpdir do |folder|
+        FileUtils.cp_r(['exe', 'lib'].map { File.expand_path("../#{it}", __dir__) }, folder)
+        File.write("#{folder}/lib/rb2c/commit", "1a2b3c4\n")
+
+        # Bundler has the version of this repository already, from the gemspec
+        output, = Open3.capture2e({ 'RUBYOPT' => '' }, RbConfig.ruby, "#{folder}/exe/rb2c", 'version')
+
+        expect(output).to eq("rb2c version #{RB2C::VERSION} (1a2b3c4) #{RB2C::Machine::Target.here}\n")
+      end
+    end
+
     it 'says what it cannot build, before it does anything' do
       mac = { 'RB2COS' => 'darwin', 'RB2CARCH' => 'arm64' }
       wrong = { { 'RB2COS' => 'windows' } => /no target windows/,

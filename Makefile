@@ -4,6 +4,9 @@ APP ?= bench/app.rb
 OUT ?= tmp/$(basename $(notdir $(APP)))
 CPUS ?= 4
 
+# For `rb2c version`: the commit, and -dirty when a file has changes
+export COMMIT ?= $(shell git describe --always --dirty --abbrev=7 --exclude '*' 2>/dev/null)
+
 IMAGE := rb2c-dev
 DOCKER = docker run --rm --cpus=$(CPUS) -v "$(CURDIR)":/app -w /app $(IMAGE)
 
@@ -29,7 +32,7 @@ bin: ## Make rb2c itself one file, for this machine: tmp/bin/rb2c
 	packaging/self.sh $(BIN)/rb2c
 
 bin-linux: ## The same for a Linux: make bin-linux ARCH=amd64
-	docker run --rm --cpus=$(CPUS) --platform linux/$(ARCH) -v "$(CURDIR)":/app -w /app $(RUBY) sh -c 'gem install --silent --no-document ract && packaging/self.sh $(BIN)/rb2c'
+	docker run --rm --cpus=$(CPUS) --platform linux/$(ARCH) -e COMMIT -v "$(CURDIR)":/app -w /app $(RUBY) sh -c 'gem install --silent --no-document ract && packaging/self.sh $(BIN)/rb2c'
 
 dist: ## Make the files of a release in tmp/dist: the two of Linux, and the one of this machine
 	$(MAKE) bin-linux ARCH=arm64 BIN=tmp/dist/linux-arm64
