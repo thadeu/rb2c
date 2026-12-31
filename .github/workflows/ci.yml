@@ -36,7 +36,7 @@ jobs:
 
       # The static CRuby takes some minutes, so it stays in the cache
       - name: Build the image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: runtime/Dockerfile
