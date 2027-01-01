@@ -173,3 +173,63 @@ jobs:
           fi
 
           gh release create "$TAG" tmp/dist/*.tar.gz tmp/dist/checksums.txt tmp/dist/rb2c.rb --title "$TAG" --notes-file notes.md --verify-tag
+
+  # For a Dockerfile: COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c
+  #
+  # It takes the files of the release, so the image has the same bytes as install.sh and Homebrew. By hand, it also
+  # makes the image of a tag that had none.
+  image:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/${{ github.repository }}
+
+    steps:
+      # Not the files of the tag: an old one has no packaging/Dockerfile
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Take the files of the release
+        run: |
+          mkdir -p tmp/dist
+          cd tmp/dist
+
+          gh release download "$TAG" -p '*linux*.tar.gz' -p checksums.txt
+          sha256sum --check --ignore-missing checksums.txt
+
+          for arch in amd64 arm64; do
+            mkdir "linux-$arch"
+            tar -xzf "rb2c-$TAG-linux-$arch.tar.gz" -C "linux-$arch" --strip-components 1
+          done
+
+      - name: Push the image
+        run: |
+          tags=(--tag "$IMAGE:${TAG#v}")
+
+          # An old tag, by hand, does not become the latest
+          if [ "$(gh release view --json tagName --jq .tagName)" = "$TAG" ]; then
+            tags+=(--tag "$IMAGE:latest")
+          fi
+
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+          docker buildx build --push --provenance=false --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/$GH_REPO" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label org.opencontainers.image.licenses=MIT \
+            --label "org.opencontainers.image.description=Your Ruby with the speed of C, and your app in one file" \
+            --file packaging/Dockerfile "${tags[@]}" tmp/dist
+
+      - name: Use it, as a Dockerfile does
+        run: |
+          printf 'FROM debian:13-slim\nCOPY --from=%s /rb2c /usr/local/bin/rb2c\nRUN rb2c version\n' "$IMAGE:${TAG#v}" | docker build --tag try -
+          docker run --rm try rb2c version | grep -F "${TAG#v}"

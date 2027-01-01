@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An image for a `Dockerfile`: `COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c`.
 - `install.sh` finds the latest version without the API of GitHub, which answers only 60 times an hour for each address. A `docker build` or a CI
   could stop there with a 403.
 
