@@ -65,6 +65,12 @@ Or with Homebrew:
 brew install thadeu/tap/rb2c
 ```
 
+In a `Dockerfile`, one line, and it needs no `curl` and no `apt`:
+
+```dockerfile
+COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c
+```
+
 | You have | You need |
 |---|---|
 | Linux | Ruby 4.0 or newer, and gcc when some methods go to C |
@@ -161,14 +167,75 @@ What there is of Go, and what there is not: [Other machines, and the words of Go
 
 ### Production, with Docker
 
-The image is a small Debian and one file. For a new Rails 8.1 app:
+The first part has Ruby, and builds the file. The last one is a small Debian and that file, with no Ruby and no gems. This is all of the
+`Dockerfile` of a Rails app, and it takes the place of the one that Rails made:
+
+```dockerfile
+# Dockerfile
+FROM ruby:4.1 AS build
+
+COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c
+RUN apt-get update -qq && apt-get install --no-install-recommends -y libvips42
+
+WORKDIR /shop
+ENV RAILS_ENV=production BUNDLE_WITHOUT=development:test
+
+COPY Gemfile Gemfile.lock ./
+RUN bundle install
+
+COPY . .
+RUN SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
+RUN rb2c build -o /out/shop --lib libvips.so.42
+
+FROM debian:13-slim
+
+RUN useradd --uid 1000 --create-home rails && install -d -o rails /data /storage
+COPY --from=build /out/shop /usr/local/bin/shop
+
+USER rails
+ENV RAILS_ENV=production RB2C_DATA=/data STORAGE=/storage
+EXPOSE 3000
+CMD ["shop", "bin/rails", "server"]
+```
+
+```yaml
+# compose.yml
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY:?}
+      SOLID_QUEUE_IN_PUMA: 1
+    ports:
+      - "3000:3000"
+    volumes:
+      - storage:/storage
+
+volumes:
+  storage:
+```
+
+```bash
+export RAILS_MASTER_KEY=$(cat config/master.key)
+
+docker compose build
+docker compose run --rm web shop bin/rails db:prepare
+docker compose up -d
+```
+
+- **The data is in the volume**, and not in the file. With SQLite, [`config/database.yml` reads `STORAGE`](docs/use-with-rails.md#before-you-start).
+- libvips is for the images of Active Storage. An app without `image_processing` does not need that line, and not `--lib`.
+- For a version that does not change under you: `COPY --from=ghcr.io/thadeu/rb2c:0.1.2`.
+
+A new Rails 8.1 app, with this:
 
 | | `Dockerfile` of Rails | With rb2c |
 |---|---|---|
 | To download | 198 MB | **87 MB** |
 | Image on the disk | 747 MB | **253 MB** |
 
-The `Dockerfile`, the database, jobs, Compose and a new version, step by step: **[Use with Rails](docs/use-with-rails.md)**.
+The database, jobs in their own container, a new version and what can go wrong, step by step: **[Use with Rails](docs/use-with-rails.md)**.
 
 ### In parallel
 

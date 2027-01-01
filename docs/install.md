@@ -22,6 +22,24 @@ Ruby 4.0 or newer, and:
 
 With a pipe, the variable goes to `sh`: `curl ... | RB2C_VERSION=0.1.0 sh`.
 
+## In a Dockerfile
+
+```dockerfile
+FROM ruby:4.1 AS build
+
+COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c
+```
+
+The image has only that file, for arm64 and x86-64. `ghcr.io/thadeu/rb2c:0.1.2` is one version, and with no version it is the latest.
+
+| To build in | |
+|---|---|
+| `ruby:4.1` | It has all that rb2c needs |
+| `ruby:4.1-slim` | Install gcc: `apt-get update && apt-get install -y gcc libc6-dev` |
+| `ruby:4.1-alpine` | It does not work: `only Linux with glibc can make a pack`. Build in `ruby:4.1`. The file that you make runs on Alpine |
+
+All of a `Dockerfile`, and a `compose.yml`: [Production, with Docker](../README.md#production-with-docker).
+
 ## Homebrew, on Linux and on a Mac
 
 ```bash

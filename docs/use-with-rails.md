@@ -120,8 +120,8 @@ The library has to be where the build runs, so here all of the build is in Docke
 # Here are Ruby, gcc, the gems and the libraries. Only one file of it goes to production
 FROM ruby:4.1 AS build
 
+COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c
 RUN apt-get update -qq && apt-get install --no-install-recommends -y libvips42
-RUN curl -fsSL https://raw.githubusercontent.com/thadeu/rb2c/main/install.sh | sh
 
 WORKDIR /shop
 ENV RAILS_ENV=production BUNDLE_WITHOUT=development:test
