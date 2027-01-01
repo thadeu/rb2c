@@ -33,6 +33,7 @@ rb2c build -o dist/shop --platform linux/amd64,linux/arm64
 ```
 
 ```
+not made: darwin/amd64 needs a Mac with Intel
 dist/shop-darwin-arm64: darwin/arm64, 9.9 MB, 0 methods in C, in 1.3 s
 dist/shop-linux-amd64: linux/amd64, 14.2 MB, 0 methods in C, in 3.1 s
 dist/shop-linux-arm64: linux/arm64, 14.0 MB, 0 methods in C, in 0.7 s
