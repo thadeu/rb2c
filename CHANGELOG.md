@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `install.sh` finds the latest version without the API of GitHub, which answers only 60 times an hour for each address. A `docker build` or a CI
+  could stop there with a 403.
+
 ## 0.1.1 - 2027-01-01
 
 - `rb2c version` says the commit that it was made from: `rb2c version 0.1.1 (1a2b3c4) darwin/arm64`.

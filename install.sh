@@ -72,8 +72,9 @@ resolve_tag() {
 
   log "looking for the latest release"
 
-  TAG=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
-    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  # This page goes to the one of the tag. The API says it too, but only 60 times an hour for each address
+  TAG=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" |
+    sed -n 's|.*/releases/tag/||p')
 
   if [ -z "$TAG" ]; then
     fail "could not find the latest release; set RB2C_VERSION, for example RB2C_VERSION=0.1.0"
