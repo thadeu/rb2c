@@ -32,12 +32,15 @@ module RB2C
       def possible?(docker: false) = os == 'linux' || (here? && !docker)
 
       # Where a person can make it.
-      def machine = os == 'linux' ? 'Linux' : 'a Mac with Apple Silicon'
+      def machine
+        return 'Linux' if os == 'linux'
+
+        arch == 'arm64' ? 'a Mac with Apple Silicon' : 'a Mac with Intel'
+      end
 
       def to_s = "#{os}/#{arch}"
     end
 
-    # A Mac with Intel is not one of them: there, Docker makes and runs the file of Linux
-    TARGETS = ['darwin/arm64', 'linux/amd64', 'linux/arm64'].freeze
+    TARGETS = ['darwin/amd64', 'darwin/arm64', 'linux/amd64', 'linux/arm64'].freeze
   end
 end

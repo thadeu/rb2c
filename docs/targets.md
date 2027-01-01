@@ -17,9 +17,10 @@ RB2COS=linux RB2CARCH=amd64 rb2c build -o bin/shop
 | Linux | that Linux | the Ruby and the gems of the machine. No Docker |
 | A Mac or Linux | `linux/arm64`, `linux/amd64` | Docker |
 | Any of the two, with no Ruby | `linux/arm64`, `linux/amd64` | Docker, with `rb2c build --docker` |
-| Linux | `darwin/arm64` | nothing can: make it on a Mac with Apple Silicon |
+| Linux | `darwin/arm64`, `darwin/amd64` | nothing can: make it on a Mac with that chip |
 
-There is no target for a Mac with Intel. There, Docker runs the file of Linux.
+A Mac makes the file for its own chip only: `darwin/arm64` with Apple Silicon, `darwin/amd64` with Intel. The other one needs a Mac with that
+chip.
 
 **This is the difference with Go.** Go writes the code of every machine by itself. rb2c takes the Ruby and the gems in C that are installed, and
 those are programs of one system. There is no target for Windows.
@@ -32,6 +33,7 @@ rb2c build -o dist/shop --platform linux/amd64,linux/arm64
 ```
 
 ```
+not made: darwin/amd64 needs a Mac with Intel
 dist/shop-darwin-arm64: darwin/arm64, 9.9 MB, 0 methods in C, in 1.3 s
 dist/shop-linux-amd64: linux/amd64, 14.2 MB, 0 methods in C, in 3.1 s
 dist/shop-linux-arm64: linux/arm64, 14.0 MB, 0 methods in C, in 0.7 s
@@ -45,7 +47,7 @@ dist/shop-linux-arm64: linux/arm64, 14.0 MB, 0 methods in C, in 0.7 s
 - `--platform` comes before `RB2COS` and `RB2CARCH`. `--lib` has the name of one system, so an app that needs it has to build each system by
   itself.
 
-**In a CI**, Linux makes the two files for Linux, and only a machine with macOS makes the one for a Mac. For the Linux of the other chip, Docker
+**In a CI**, Linux makes the two files for Linux, and only a machine with macOS makes the one for a Mac, one for each chip. For the Linux of the other chip, Docker
 needs an emulator: in GitHub Actions that is `docker/setup-qemu-action`. We did not try it there.
 
 ## From Go to rb2c
