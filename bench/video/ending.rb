@@ -68,7 +68,7 @@ module Ending
         text('$', [EDGE, 350], size: 52, font: MONO, color: SOFT),
         text(typed, [EDGE + 60, 350], size: 52, font: MONO, bold: true),
         show(grow(time, 1.9), text('The loops that calculate become C. The rest stays Ruby.', [EDGE, 450], size: 28)),
-        show(grow(time, 2.4), note('And the app is one file, for Linux or for a Mac.', [EDGE, 490])),
+        show(grow(time, 2.4), text('And the app is one binary file, for Linux or for a Mac.', [EDGE, 494], size: 28)),
       ].join
     end
   end

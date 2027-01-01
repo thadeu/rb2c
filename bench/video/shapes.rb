@@ -15,6 +15,12 @@ module Shapes
   RED = '#f0524b'
   BLUE = '#3f97f6'
 
+  # The same colors on a white page
+  DARK = '#131418'
+  WHITE = '#ffffff'
+  ON_WHITE = { INK => '#15171c', SOFT => '#5d6069', FAINT => '#d9dbe0',
+               GREY => '#7d818a', RED => '#d9332c', BLUE => '#1f74d8', }.freeze
+
   SANS = 'Helvetica Neue, Helvetica, Arial, sans-serif'
   MONO = 'Menlo, monospace'
 

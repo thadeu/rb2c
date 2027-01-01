@@ -17,6 +17,7 @@ require_relative 'race'
 require_relative 'box'
 require_relative 'flow'
 require_relative 'ending'
+require_relative 'music'
 
 # All the scenes, one after the other.
 class Video
@@ -32,11 +33,23 @@ class Video
 
   def frame(time)
     scene, time = at(time)
+    place = @scenes.index(scene)
     level = [grow(time, 0, 0.3), scene == @scenes.last ? 1 : grow(scene.class::LENGTH - time, 0, 0.2)].min
 
     %(<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 #{WIDTH} #{HEIGHT}">) +
-      %(<rect width="100%" height="100%" fill="#131418"/>#{show(level, scene.draw(time))}</svg>)
+      %(#{page(place, time)}#{show(level, place.odd? ? white(scene.draw(time)) : scene.draw(time))}</svg>)
   end
+
+  # Dark and white take turns, and the new one comes over the one before.
+  def page(place, time)
+    now, before = place.odd? ? [WHITE, DARK] : [DARK, WHITE]
+    before = now if place.zero?
+
+    %(<rect width="100%" height="100%" fill="#{before}"/>) +
+      show(grow(time, 0, 0.35), %(<rect width="100%" height="100%" fill="#{now}"/>))
+  end
+
+  def white(drawing) = drawing.gsub(/#\h{6}/) { ON_WHITE.fetch(it, it) }
 
   # The scene of this moment, and how long it is there.
   def at(time)
@@ -77,6 +90,7 @@ class Video
         format("#{folder}/%05d.svg", index).tap { File.write(it, frame(index.fdiv(FRAMES))) }
       end
 
+      Music.new.write("#{folder}/music.wav")
       pictures(files)
       join(folder)
     end
@@ -105,8 +119,9 @@ class Video
             '[b][p]paletteuse=dither=none:diff_mode=rectangle'
 
     run = ['ffmpeg', '-y', '-v', 'error', *frames]
-    system(*run, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart',
-           "#{ASSETS}/rb2c.mp4", exception: true)
+    system(*run, '-i', "#{folder}/music.wav", '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18',
+           '-af', 'volume=-1.5dB', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-shortest',
+           '-movflags', '+faststart', "#{ASSETS}/rb2c.mp4", exception: true)
     system(*run, '-vf', small, "#{ASSETS}/rb2c.gif", exception: true)
   end
 end
