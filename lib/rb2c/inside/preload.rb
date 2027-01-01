@@ -2,14 +2,19 @@
 
 # Every Ruby of a packed app loads this first.
 
-# Ruby looks for its library where it was built. RUBYLIB lets it start, but it comes before the gems, and then a newer
-# gem such as json would lose to the one that comes with Ruby. So the folders go to the places that they normally have.
-built = "#{File.read("#{__dir__}/prefix")}/"
+# Ruby looks for its library where it was built, or next to /proc/self/exe (which is lib/ld.so on Linux) when built
+# with --enable-load-relative. RUBYLIB lets it start, but it comes before the gems, and then a newer gem such as json
+# would lose to the one that comes with Ruby. So the folders go to the places that they normally have.
 moved = "#{__dir__}/ruby/lib/ruby"
 ours = ENV.fetch('RUBYLIB', '').split(':').select { it.start_with?(moved) }
+from = ["#{File.read("#{__dir__}/prefix")}/", "#{__dir__}/lib/ruby/"]
 
 $LOAD_PATH.shift while ours.include?($LOAD_PATH.first)
-$LOAD_PATH.map! { |path| path.start_with?(built) ? "#{moved}/#{path.delete_prefix(built)}" : path }
+$LOAD_PATH.map! do |path|
+  prefix = from.find { path.start_with?(it) }
+  prefix ? "#{moved}/#{path.delete_prefix(prefix)}" : path
+end
+$LOAD_PATH.concat(ours - $LOAD_PATH)
 
 # Ract is in every file. It comes last, so the one of a Gemfile wins.
 $LOAD_PATH << "#{__dir__}/ract" if File.directory?("#{__dir__}/ract")
