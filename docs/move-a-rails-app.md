@@ -17,7 +17,8 @@ jobs.
 `ffmpeg` and what it brings are in both images. An app without it gains more: see [the numbers of a new app](use-with-rails.md#what-you-get).
 
 Not all of the smaller size comes from rb2c: the old image also had the gems of the tests, because of its `BUNDLE_WITHOUT` ([step 3](#3-change-the-dockerfile)).
-The memory is of the first minutes. In both, each process of Puma and Solid Queue grows after that, so look at it again after one hour.
+The memory is of the first minutes. In production, with rb2c, it went from 223 to 374 MB in the first hour, as the processes of Puma and Solid Queue
+grew. We did not measure the old image for that long, so compare yours after one hour.
 
 ## The steps
 
