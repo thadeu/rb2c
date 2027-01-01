@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A pack made on Linux with a static Ruby built with `--enable-load-relative` (such as from `mise`) no longer loses
+  its standard library from `$LOAD_PATH` at startup.
+
 ## 0.1.2 - 2027-01-01
 
 - An image for a `Dockerfile`: `COPY --from=ghcr.io/thadeu/rb2c /rb2c /usr/local/bin/rb2c`.
