@@ -53,11 +53,23 @@ module Fuzz
     end
 
     def answers(file, env)
-      out, status = Open3.capture2e(env, 'timeout', TIME.to_s, RbConfig.ruby, '-W0', file)
+      out, status = limited(env, RbConfig.ruby, '-W0', file)
       out = out.b
       return out.lines(chomp: true) if status.success?
 
       raise "seed #{@seed}: #{File.basename(file)} ended with #{status}: #{out.lines.grep_v(/^f\d/).last(5).join}"
+    end
+
+    # A Mac has no `timeout` command
+    def limited(env, *command)
+      Open3.popen2e(env, *command) do |input, output, child|
+        input.close
+        watch = Thread.new { Process.kill(:KILL, child.pid) unless child.join(TIME) }
+        out = output.read
+        watch.join
+
+        [out, child.value]
+      end
     end
 
     # The first wrong answer of each method, with its code.
