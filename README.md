@@ -397,8 +397,10 @@ The complete list is in [Limits](docs/limits.md).
 | [Install](docs/install.md) | Linux, a Mac, another version, and how to remove it |
 | [Other machines, and the words of Go](docs/targets.md) | `RB2COS`, `RB2CARCH`, and a table from Go to rb2c |
 | [Use with Rails](docs/use-with-rails.md) | Rails in production, with Docker |
+| [Move a Rails app that is in production](docs/move-a-rails-app.md) | The steps for an app that already runs, and what is easy to forget |
 | [One file from a script or an app](docs/apps.md) | What goes in, `.rb2cignore`, `audit`, gems in C |
 | [Limits](docs/limits.md) | What can be C, and what stays in Ruby |
+| [Gaps](docs/gaps.md) | What is still hard, with numbers, for who wants to help |
 | [How it works](docs/how-it-works.md) | The compiler and the file, from the inside |
 | [Benchmarks](docs/benchmarks.md) | All the numbers, and how to measure them |
 

@@ -3,6 +3,8 @@
 rb2c makes **one file** from your Rails app: Ruby, the gems, the libraries and the app. The production image is a small Debian and that file.
 There is no Ruby, no Bundler and no gems to install in it.
 
+The app runs already, with another `Dockerfile`? Read [Move a Rails app that is in production](move-a-rails-app.md) too.
+
 - [What you get](#what-you-get)
 - [Before you start](#before-you-start)
 - [Example 1: `rb2c build`, and a small Dockerfile](#example-1-rb2c-build-and-a-small-dockerfile)
