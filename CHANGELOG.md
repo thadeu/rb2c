@@ -3,12 +3,12 @@
 ## Unreleased
 
 - `rb2c version` says the commit that it was made from: `rb2c version 0.1.1 (1a2b3c4) darwin/arm64`.
-- A recursion with no end in a Thread could stop the program with an error that no `rescue` got.
 
 ## 0.1.0 - 2026-12-31
 
 The first version.
 
+- A recursion with no end in a Thread could stop the program with an error that no `rescue` got.
 - YJIT is on in every file of rb2c, also with `--static`, and in `rb2c run`. `RUBY_YJIT_ENABLE=0` turns it off.
 - Lists of lists can be C: `a[i][k]`, `a.map { |row| row.sum }`, and new ones as `Array.new(n) { Array.new(n, 0.0) }`. Two matrices of 120 x 120 take
   1.9 ms, and not 66 ms.

@@ -96,3 +96,19 @@ A change that people can see is not done without `docs/limits.md`, when it chang
 - One pull request for each idea.
 - Only the maintainer releases. A commit of `main` with the subject `tag(minor): ...` makes a version, also when it comes from a merge. Do not use
   it, or change `lib/rb2c/version.rb`, in a pull request.
+
+## After each release
+
+**A release is not done before the formula of Homebrew has it.** No workflow does this, and until then `brew` installs the old version. When the
+release is on GitHub, put its `rb2c.rb` in [homebrew-tap](https://github.com/thadeu/homebrew-tap):
+
+```bash
+tap=$(mktemp -d)
+git clone --quiet git@github.com:thadeu/homebrew-tap.git "$tap"
+gh release download vX.Y.Z -R thadeu/rb2c -p rb2c.rb -D "$tap/Formula" --clobber
+git -C "$tap" commit -am "rb2c X.Y.Z"
+git -C "$tap" push
+```
+
+Then look at it: `brew update && brew upgrade rb2c && rb2c version`. Never change the formula by hand: it comes from
+`packaging/formula.rb.erb`.

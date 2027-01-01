@@ -43,6 +43,6 @@ docker volume ls -q | grep ^rb2c- | xargs docker volume rm    # when you built f
 1. Try it here: `make dist` on a Mac, and then `RB2C_VERSION=X RB2C_URL=file://$PWD/tmp/dist sh install.sh`.
 2. Push a commit to `main` with the subject `tag(minor): what is new`. `patch`, `major` and `0.9.0` work too. When the CI is green, it writes the
    version and `CHANGELOG.md`, makes the tag, and then the release, with the files of Linux and of the Mac.
-3. Copy `rb2c.rb` of the release to `Formula/` of the repository `homebrew-tap`.
+3. Copy `rb2c.rb` of the release to `Formula/` of the repository `homebrew-tap`. The commands are in [AGENTS.md](../AGENTS.md#after-each-release).
 
 In place of the commit, `make tag minor` does the same from your machine, and asks before it pushes. `make tag minor DRY=1` only says the version.
