@@ -90,8 +90,9 @@ module RB2C
         work = File.dirname(@root)
         press = ['compression_tool', '-encode', '-a', 'lzma'] if @trim
         Archive.new(@root, press:, others: @in_place).write("#{work}/pack", name: File.basename(output))
+        # The linker signs by itself only for Apple Silicon
         cc("#{work}/launcher.o", '-lz', '-lcompression', '-o', "#{output}#{Archive::UNREADY}",
-           '-sectcreate', '__RB2C', '__pack', "#{work}/pack")
+           '-sectcreate', '__RB2C', '__pack', "#{work}/pack", '-Wl,-adhoc_codesign')
 
         File.rename("#{output}#{Archive::UNREADY}", output)
       end

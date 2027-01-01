@@ -143,7 +143,8 @@ RSpec.describe 'rb2c' do
 
       expect(go('env', 'RB2COS', 'RB2CARCH', env:).first).to eq("linux\namd64\n")
       expect(go('env').first).to include("RB2COS='#{RB2C::Machine::Target.here.os}'", "RB2CVERSION='#{RB2C::VERSION}'")
-      expect(go('tool', 'dist', 'list').first.split).to include(RB2C::Machine::Target.here.to_s, 'linux/amd64')
+      expect(go('tool', 'dist', 'list').first.split)
+        .to include(RB2C::Machine::Target.here.to_s, 'darwin/amd64', 'darwin/arm64', 'linux/amd64')
       expect(go('version').first).to eq("rb2c version #{RB2C::VERSION} #{RB2C::Machine::Target.here}\n")
     end
 
@@ -162,10 +163,12 @@ RSpec.describe 'rb2c' do
     it 'says what it cannot build, before it does anything' do
       mac = { 'RB2COS' => 'darwin', 'RB2CARCH' => 'arm64' }
       wrong = { { 'RB2COS' => 'windows' } => /no target windows/,
-                mac.merge('RB2CARCH' => 'amd64') => %r{no target darwin/amd64}, }
+                mac.merge('RB2CARCH' => '386') => %r{no target darwin/386}, }
 
       wrong.each { |env, why| expect(go('build', env:).first).to match(why) }
       expect(go('build', '--docker', env: mac).first).to include('darwin/arm64 needs a Mac with Apple Silicon')
+      expect(go('build', '--docker', env: mac.merge('RB2CARCH' => 'amd64')).first)
+        .to include('darwin/amd64 needs a Mac with Intel')
       expect(go('build', '-race').first).to start_with('rb2c: -race is of Go')
       expect(go('build', '-ldflags=-X main.version=1').first).to start_with('rb2c: -ldflags is of Go')
     end
@@ -244,8 +247,8 @@ RSpec.describe 'rb2c' do
       output, status = platform('--platform', 'all', '--docker', path: docker)
 
       expect(status).to be_success
-      expect(output.scan(/^not made: (\S+)/).flatten).to eq(['darwin/arm64'])
-      expect(output).to include('darwin/arm64 needs a Mac with Apple Silicon')
+      expect(output.scan(/^not made: (\S+)/).flatten).to eq(['darwin/amd64', 'darwin/arm64'])
+      expect(output).to include('darwin/amd64 needs a Mac with Intel', 'darwin/arm64 needs a Mac with Apple Silicon')
     end
 
     it 'finishes the others when one fails, and ends with an error' do

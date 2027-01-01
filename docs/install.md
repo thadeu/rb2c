@@ -10,7 +10,7 @@ Ruby 4.0 or newer, and:
 | | |
 |---|---|
 | Linux | gcc, when some methods go to C |
-| A Mac with Apple Silicon | the tools of Apple: `xcode-select --install` |
+| A Mac, with Apple Silicon or Intel | the tools of Apple: `xcode-select --install` |
 | Both | Docker, only to build [for another machine](targets.md) |
 
 `rb2c check` needs none of these, and `rb2c audit` uses Ruby only to look at the gems.
